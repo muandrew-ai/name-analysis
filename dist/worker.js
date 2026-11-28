@@ -121,11 +121,18 @@ function startNameWorker() {
     return [...result];
   }
 
+  async function readArchive({ file, url }) {
+    if (file) return file.arrayBuffer();
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('The selected dataset could not be loaded. Try another ZIP.');
+    return response.arrayBuffer();
+  }
+
   self.onmessage = async ({ data: input }) => {
     const { type, request } = input;
     try {
       if (type === 'load') {
-        database = await loadDatabase(await input.file.arrayBuffer());
+        database = await loadDatabase(await readArchive(input));
         cachedRanking = undefined;
         self.postMessage({ type, years: database.years });
       } else if (type === 'rank') {

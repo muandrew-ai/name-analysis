@@ -32,6 +32,7 @@ let searchTimer;
 let scrollFrame;
 let pendingFileName;
 const list = byId('list');
+const archiveSelect = byId('server-archive');
 
 function createWorker() {
   if (!localFile) return new Worker('worker.js');
@@ -82,6 +83,28 @@ function showPage(moveFocus) {
 function setStatus(message) {
   byId('status').textContent = message;
   byId('status').hidden = !message;
+}
+
+async function offerServerArchives() {
+  try {
+    const response = await fetch('data/catalog.json', { cache: 'no-cache' });
+    if (!response.ok) return;
+    const catalog = await response.json();
+    if (!Array.isArray(catalog)) return;
+    for (const { file, first, last } of catalog) {
+      if (typeof file !== 'string' || !/^[^/\\]+\.zip$/i.test(file) ||
+        !Number.isInteger(first) || !Number.isInteger(last) || first > last) continue;
+      archiveSelect.add(new Option(first + '–' + last + ' · ' + file, file));
+    }
+    byId('archive-form').hidden = !archiveSelect.options.length;
+  } catch {
+    // The catalog is optional. Local ZIP import is available without it.
+  }
+}
+
+function setImportBusy(busy) {
+  byId('upload').disabled = busy;
+  byId('archive-controls').disabled = busy;
 }
 
 function refreshRanking() {
@@ -446,7 +469,7 @@ worker.onmessage = ({ data }) => {
     for (const id of ['from', 'to']) byId(id).replaceChildren(...years.map(year => new Option(year, year)));
     byId('filters').hidden = false;
     byId('filters').disabled = false;
-    byId('upload').disabled = false;
+    setImportBusy(false);
     byId('import-title').textContent = 'Load a different SSA data file';
     byId('loaded-file').textContent = pendingFileName;
     picked.clear();
@@ -485,8 +508,10 @@ worker.onmessage = ({ data }) => {
     (data.operation === 'rank' && data.request === rankRequest) ||
     (data.operation === 'series' && data.request === seriesRequest))) {
     byId('results').setAttribute('aria-busy', 'false');
-    byId('upload').disabled = false;
-    byId('filters').disabled = !years.length;
+    if (data.operation === 'load') {
+      setImportBusy(false);
+      byId('filters').disabled = !years.length;
+    }
     if (data.operation === 'sparklines') visibleSparklines = undefined;
     if (data.operation === 'series') byId('trend').setAttribute('aria-busy', 'false');
     setStatus(data.message);
@@ -494,7 +519,7 @@ worker.onmessage = ({ data }) => {
 };
 worker.onerror = () => {
   byId('results').setAttribute('aria-busy', 'false');
-  byId('upload').disabled = false;
+  setImportBusy(false);
   setStatus('The data worker could not start. Try reloading the page in a current browser.');
 };
 
@@ -566,17 +591,23 @@ byId('upload').addEventListener('change', event => {
   const file = event.target.files[0];
   if (!file) return;
   event.target.value = '';
-  startLoad(file);
+  startLoad({ file, name: file.name });
 });
 
-function startLoad(file) {
+byId('archive-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const name = archiveSelect.value;
+  if (name) startLoad({ url: 'data/' + encodeURIComponent(name), name });
+});
+
+function startLoad({ file, url, name }) {
   clearTimeout(searchTimer);
   rankRequest++;
   byId('filters').disabled = true;
-  byId('upload').disabled = true;
-  pendingFileName = file.name;
-  setStatus('Reading the selected ZIP…');
-  worker.postMessage({ type: 'load', file });
+  setImportBusy(true);
+  pendingFileName = name;
+  setStatus(file ? 'Reading the selected ZIP…' : 'Loading the selected dataset…');
+  worker.postMessage({ type: 'load', file, url });
 }
 
 pageSizeControl.value = pageSize;
@@ -592,3 +623,4 @@ sparklineControl.addEventListener('change', () => {
 });
 window.addEventListener('hashchange', () => showPage(true));
 showPage(false);
+if (!localFile) offerServerArchives();

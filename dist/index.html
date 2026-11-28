@@ -17,10 +17,17 @@
   <section class="card import" aria-labelledby="import-title">
     <div>
       <h2 id="import-title">Load the SSA national data</h2>
-      <p>Download the <a href="https://www.ssa.gov/oact/babynames/names.zip" target="_blank" rel="noopener">official SSA ZIP</a>, then choose the ZIP from your device. Your browser reads it locally.</p>
+      <p>Choose a ZIP from your device, or download the <a href="https://www.ssa.gov/oact/babynames/names.zip" target="_blank" rel="noopener">official SSA national ZIP</a>. Files from your device are read locally.</p>
       <p id="loaded-file"></p>
     </div>
     <label class="upload"><span>Choose SSA ZIP</span><input type="file" accept=".zip,application/zip" id="upload"></label>
+    <form id="archive-form" hidden>
+      <fieldset id="archive-controls">
+        <label for="server-archive">Available datasets</label>
+        <select id="server-archive"></select>
+        <button type="submit">Load dataset</button>
+      </fieldset>
+    </form>
     <p id="status" class="status" role="status" hidden></p>
   </section>
   <fieldset id="filters" class="filters" disabled hidden>

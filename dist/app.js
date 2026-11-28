@@ -37,6 +37,8 @@ let restoreRequest = 0;
 const list = byId('list');
 const archiveSelect = byId('server-archive');
 const maxFrequencyInput = byId('max-frequency');
+const minFrequencyInput = byId('min-frequency');
+let minFrequency = null;
 let maxFrequency = null;
 
 function createWorker() {
@@ -79,6 +81,7 @@ function readSavedView() {
     const view = JSON.parse(readPreference(savedViewKey));
     if (!view || !Number.isInteger(view.from) || !Number.isInteger(view.to) || view.from > view.to ||
       !['all', 'F', 'M'].includes(view.sex) || typeof view.search !== 'string' ||
+      (view.minFrequency != null && (!Number.isInteger(view.minFrequency) || view.minFrequency < 0)) ||
       (view.maxFrequency !== null && (!Number.isInteger(view.maxFrequency) || view.maxFrequency < 0)) ||
       !['range', 'all'].includes(view.history) || !Array.isArray(view.names) ||
       !view.names.every(entry => entry && typeof entry.name === 'string' && typeof entry.enabled === 'boolean')) {
@@ -91,13 +94,14 @@ function readSavedView() {
 }
 
 function saveView() {
-  if (!maxFrequencyInput.reportValidity()) return;
+  if (!minFrequencyInput.reportValidity() || !maxFrequencyInput.reportValidity()) return;
   const view = {
     from: Number(byId('from').value),
     to: Number(byId('to').value),
     sex: byId('sex').value,
     search: byId('search').value,
     maxFrequency,
+    minFrequency,
     history: byId('history').value,
     names: [...picked.values()].map(({ name, enabled }) => ({ name, enabled })),
   };
@@ -135,6 +139,9 @@ function finishRestore(entries) {
   byId('to').value = to;
   byId('sex').value = view.sex;
   byId('search').value = view.search;
+  minFrequency = view.minFrequency ?? null;
+  minFrequencyInput.value = minFrequency ?? '';
+  minFrequencyInput.removeAttribute('aria-invalid');
   maxFrequency = view.maxFrequency;
   maxFrequencyInput.value = maxFrequency ?? '';
   maxFrequencyInput.removeAttribute('aria-invalid');
@@ -200,7 +207,7 @@ function refreshRanking() {
   byId('results').setAttribute('aria-busy', 'true');
   worker.postMessage({
     type: 'rank', request: ++rankRequest, from: Number(byId('from').value), to: Number(byId('to').value),
-    sex: byId('sex').value, search: byId('search').value.trim().toLowerCase(), maxFrequency,
+    sex: byId('sex').value, search: byId('search').value.trim().toLowerCase(), maxFrequency, minFrequency,
   });
 }
 
@@ -210,6 +217,9 @@ function defaultFilters() {
   byId('to').value = lastYear;
   byId('sex').value = 'all';
   byId('search').value = '';
+  minFrequencyInput.value = '';
+  minFrequencyInput.removeAttribute('aria-invalid');
+  minFrequency = null;
   maxFrequencyInput.value = '';
   maxFrequencyInput.removeAttribute('aria-invalid');
   maxFrequency = null;
@@ -629,6 +639,16 @@ function scheduleRanking() {
 }
 
 byId('search').addEventListener('input', scheduleRanking);
+minFrequencyInput.addEventListener('input', () => {
+  if (!minFrequencyInput.validity.valid) {
+    minFrequencyInput.setAttribute('aria-invalid', 'true');
+    return;
+  }
+  minFrequencyInput.removeAttribute('aria-invalid');
+  minFrequency = minFrequencyInput.value === '' ? null : minFrequencyInput.valueAsNumber;
+  scheduleRanking();
+});
+minFrequencyInput.addEventListener('change', () => minFrequencyInput.reportValidity());
 maxFrequencyInput.addEventListener('input', () => {
   if (!maxFrequencyInput.validity.valid) {
     maxFrequencyInput.setAttribute('aria-invalid', 'true');

@@ -81,7 +81,7 @@ function startNameWorker() {
     return sex === 'all' || (sex === 'F' ? signedCount > 0 : signedCount < 0);
   }
 
-  function rank(from, to, sex, search, maxFrequency) {
+  function rank(from, to, sex, search, maxFrequency, minFrequency) {
     const { names, records } = database;
     const key = [from, to, sex].join('/');
     if (cachedRanking?.key !== key) {
@@ -90,8 +90,11 @@ function startNameWorker() {
       const seenInYear = new Int32Array(names.length);
       seenInYear.fill(-1);
       const peaks = new Float64Array(names.length);
+      const minima = new Float64Array(names.length).fill(Infinity);
+      const yearsSeen = new Uint32Array(names.length);
       for (const [year, rows] of records) {
         if (year < from || year > to) continue;
+        const touched = [];
         for (let i = 0; i < rows.length; i += 2) {
           const count = rows[i + 1];
           if (!matches(sex, count)) continue;
@@ -101,9 +104,14 @@ function startNameWorker() {
           if (seenInYear[id] !== year) {
             seenInYear[id] = year;
             annualCounts[id] = 0;
+            touched.push(id);
           }
           annualCounts[id] += occurrences;
           peaks[id] = Math.max(peaks[id], annualCounts[id]);
+        }
+        for (const id of touched) {
+          minima[id] = Math.min(minima[id], annualCounts[id]);
+          yearsSeen[id]++;
         }
       }
       const ranking = [];
@@ -111,11 +119,14 @@ function startNameWorker() {
         if (totals[id]) ranking.push({ id, name: names[id].label, count: totals[id] });
       }
       ranking.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-      cachedRanking = { key, ranking, peaks };
+      cachedRanking = { key, ranking, peaks, minima, yearsSeen };
     }
-    if (!search && maxFrequency === null) return cachedRanking.ranking;
+    if (!search && maxFrequency === null && minFrequency === null) return cachedRanking.ranking;
     return cachedRanking.ranking.filter(({ id }) =>
-      (maxFrequency === null || cachedRanking.peaks[id] <= maxFrequency) && names[id].key.includes(search));
+      (maxFrequency === null || cachedRanking.peaks[id] <= maxFrequency) &&
+      (minFrequency === null || minFrequency === 0 ||
+        (cachedRanking.yearsSeen[id] === to - from + 1 && cachedRanking.minima[id] >= minFrequency)) &&
+      names[id].key.includes(search));
   }
 
   function series(ids, sex, start, end) {
@@ -149,8 +160,8 @@ function startNameWorker() {
         cachedRanking = undefined;
         self.postMessage({ type, years: database.years });
       } else if (type === 'rank') {
-        const { from, to, sex, search, maxFrequency = null } = input;
-        self.postMessage({ type, request, range: { from, to, sex }, rows: rank(from, to, sex, search, maxFrequency) });
+        const { from, to, sex, search, maxFrequency = null, minFrequency = null } = input;
+        self.postMessage({ type, request, range: { from, to, sex }, rows: rank(from, to, sex, search, maxFrequency, minFrequency) });
       } else if (type === 'resolve-names') {
         const entries = [];
         for (const { name, enabled } of input.names) {

@@ -30,6 +30,8 @@
 #point-values li{display:grid;grid-template-columns:13px minmax(0,1fr) auto;align-items:center;gap:8px;font-size:.875rem}
 #point-values li span:nth-child(2){overflow-wrap:anywhere}
 #point-values li span:last-child{font-variant-numeric:tabular-nums;color:var(--muted)}
+#chart .series-highlight path{stroke-width:6}
+#chart .series-highlight circle{r:4.5}
 .remove-name{height:36px}
 .settings-group{max-width:560px;padding:21px;min-height:180px}
 .settings-group h2{font:normal 1.6rem/1.2 var(--serif);margin-bottom:14px}

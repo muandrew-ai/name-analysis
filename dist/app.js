@@ -171,6 +171,7 @@ function renderPicked() {
     const row = document.createElement('li');
     const label = document.createElement('label');
     label.className = 'picked-name';
+    label.dataset.legendSeries = id;
     const toggle = document.createElement('input');
     toggle.type = 'checkbox';
     toggle.checked = entry.enabled;
@@ -247,7 +248,7 @@ function inspectYear(index) {
 
   const values = document.createDocumentFragment();
   const descriptions = [String(year)];
-  for (const { entry, counts, marker } of lines) {
+  for (const { id, entry, counts, marker } of lines) {
     const count = counts[index];
     marker.style.display = count ? '' : 'none';
     if (count) {
@@ -255,6 +256,7 @@ function inspectYear(index) {
       marker.setAttribute('cy', y(count));
     }
     const value = document.createElement('li');
+    value.dataset.legendSeries = id;
     const name = document.createElement('span');
     name.textContent = entry.name;
     const label = document.createElement('span');
@@ -277,7 +279,7 @@ function renderChart() {
   chartYears = Array.from({ length: end - start + 1 }, (_, i) => start + i);
   const lines = yearSeries.map(([id, series]) => {
     const byYear = new Map(years.map((year, index) => [year, series[index]]));
-    return { entry: picked.get(id), byYear, counts: chartYears.map(year => byYear.get(year) ?? 0) };
+    return { id, entry: picked.get(id), byYear, counts: chartYears.map(year => byYear.get(year) ?? 0) };
   });
   let peakYear = end;
   let peak = 0;
@@ -339,9 +341,9 @@ function renderChart() {
   inspectYear(peakYear - start);
 }
 
-function drawSeries(chart, { entry, counts }, index, x, y) {
+function drawSeries(chart, { id, entry, counts }, index, x, y) {
   let path = '';
-  const group = svgElement('g', { 'data-series': entry.name });
+  const group = svgElement('g', { 'data-series': entry.name, 'data-series-id': id });
   for (const [i, count] of counts.entries()) {
     if (!count) continue;
     const cx = x(chartYears[i]);
@@ -421,6 +423,14 @@ for (const id of ['from', 'to', 'sex']) {
 byId('reset').addEventListener('click', defaultFilters);
 byId('history').addEventListener('change', renderChart);
 byId('inspect').addEventListener('input', event => inspectYear(Number(event.target.value)));
+for (const type of ['pointerover', 'pointerout']) {
+  document.querySelector('.right-column').addEventListener(type, event => {
+    const legend = event.target.closest('[data-legend-series]');
+    if (!legend || legend.contains(event.relatedTarget)) return;
+    const group = byId('chart').querySelector('[data-series-id="' + legend.dataset.legendSeries + '"]');
+    group?.classList.toggle('series-highlight', type === 'pointerover');
+  });
+}
 byId('chart').addEventListener('pointermove', event => {
   if (!chartYears.length) return;
   const rect = byId('chart').getBoundingClientRect();

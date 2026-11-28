@@ -14,6 +14,6 @@ With the server running, open [the local site](http://localhost:8765/). Select a
 
 ## Data
 
-The bundled archive covers 1880–2025 and was repacked from [mirrored SSA national files](https://github.com/moisesvasquez/us-baby-names/tree/cb77ee0ea179f13a419f62dbc5862a4d5745b9ac/data/raw). SSA suppresses counts below five for each year, name, and sex. Chart gaps mark years without a published count for the current selection.
+Download the [official SSA national ZIP](https://www.ssa.gov/oact/babynames/names.zip), then select **Choose SSA ZIP** and open the archive from your device. The site ships without a dataset. The browser processes the selected file locally, and the latest ten years in that file become the default ranking period.
 
-To explore a new release, download the [official SSA national ZIP](https://www.ssa.gov/oact/babynames/names.zip) and select **Load an SSA ZIP** on the site. The file is processed in the browser. To update the default dataset, run `node scripts/bundle-data.cjs /path/to/names.zip`.
+SSA suppresses counts below five for each year, name, and sex. Chart gaps mark years without a published count for the current selection.

@@ -4,3 +4,12 @@
 @media(max-width:735px){.wrap{width:calc(100% - 28px)}.intro{padding-top:30px}.columns{grid-template-columns:1fr}.filters{grid-template-columns:1fr 1fr}.search{grid-column:1/-1}.filters button{align-self:end}.card-head{padding-inline:15px}}
 @media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
 #detail-title{scroll-margin-top:12px}
+.import{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px 20px;padding:18px 21px;margin-bottom:22px}
+.import h2{font:normal 1.6rem/1.2 var(--serif);margin-bottom:5px}
+.import p{color:var(--muted);font-size:.9375rem}
+.import #loaded-file{font-weight:700;overflow-wrap:anywhere}
+.import .status{grid-column:1/-1;margin:0}
+.import .upload{display:flex;align-items:center;justify-content:center;min-height:42px;padding:0 13px;border-radius:8px;color:white;background:var(--green);text-decoration:none}
+.import .upload:hover{background:#00533f}
+.import .upload:has(input:disabled){opacity:.55;cursor:default}
+@media(max-width:540px){.import{grid-template-columns:1fr}.import .upload{justify-self:start}}

@@ -13,7 +13,16 @@
 <header class="mast"><div class="wrap mast-inner"><a class="brand" href="./"><span class="mark" aria-hidden="true">Aa</span> Name Atlas</a><a class="source" href="https://www.ssa.gov/oact/babynames/limits.html">SSA data source</a></div></header>
 <main class="wrap">
   <header class="intro"><p class="eyebrow">THE U.S. BABY NAME EXPLORER</p><h1>What’s in a name?</h1><p>Explore the names Americans gave their babies and see how their popularity changed over time.</p></header>
-  <fieldset id="filters" class="filters" disabled>
+  <section class="card import" aria-labelledby="import-title">
+    <div>
+      <h2 id="import-title">Load the SSA national data</h2>
+      <p>Download the <a href="https://www.ssa.gov/oact/babynames/names.zip" target="_blank" rel="noopener">official SSA ZIP</a>, then choose the ZIP from your device. Your browser reads it locally.</p>
+      <p id="loaded-file"></p>
+    </div>
+    <label class="upload"><span>Choose SSA ZIP</span><input type="file" accept=".zip,application/zip" id="upload"></label>
+    <p id="status" class="status" role="status" hidden></p>
+  </section>
+  <fieldset id="filters" class="filters" disabled hidden>
     <legend class="sr-only">Filter names</legend>
     <label class="search">Search by name<input type="search" id="search" placeholder="e.g. Olivia" autocomplete="off"></label>
     <label>Gender<select id="sex"><option value="all">All genders</option><option value="F">Female</option><option value="M">Male</option></select></label>
@@ -21,7 +30,6 @@
     <label>To year<select id="to"></select></label>
     <button id="reset" type="button">Reset filters</button>
   </fieldset>
-  <p id="status" class="status" role="status">Loading SSA name data…</p>
   <div class="columns" id="results" hidden>
     <section class="card rankings" aria-labelledby="ranking-title">
       <div class="card-head"><div><h2 id="ranking-title">Name rankings</h2><p id="summary"></p></div><label class="view"><span class="sr-only">List view</span><select id="view"><option value="pages">Paginated</option><option value="scroll">Continuous</option></select></label></div>
@@ -37,7 +45,7 @@
       <p class="detail-note">Counts combine matching spellings when all genders are selected. SSA omits counts under five, so totals reflect published records.</p>
     </section>
   </div>
-  <footer><p id="coverage">U.S. Social Security Administration · National baby names</p><label class="upload">Load an SSA ZIP<input type="file" accept=".zip,application/zip" id="upload" disabled></label></footer>
+  <footer><p id="coverage">U.S. Social Security Administration · National baby names</p></footer>
 </main>
 </body>
 </html>

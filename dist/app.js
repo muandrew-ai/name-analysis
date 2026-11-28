@@ -17,6 +17,7 @@ let rankRequest = 0;
 let seriesRequest = 0;
 let searchTimer;
 let scrollFrame;
+let pendingFileName;
 const list = byId('list');
 
 function createWorker() {
@@ -28,25 +29,6 @@ function createWorker() {
   } finally {
     URL.revokeObjectURL(url);
   }
-}
-
-function loadLocalArchive() {
-  return new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'names-data.js';
-    script.onload = () => {
-      const archive = globalThis.ssaArchiveBase64;
-      delete globalThis.ssaArchiveBase64;
-      script.remove();
-      if (archive) resolve(archive);
-      else reject(new Error('The bundled data is missing.'));
-    };
-    script.onerror = () => {
-      script.remove();
-      reject(new Error('Keep names-data.js beside index.html, or load an SSA ZIP.'));
-    };
-    document.head.append(script);
-  });
 }
 
 function setStatus(message) {
@@ -241,8 +223,11 @@ worker.onmessage = ({ data }) => {
   if (data.type === 'load') {
     years = data.years;
     for (const id of ['from', 'to']) byId(id).replaceChildren(...years.map(year => new Option(year, year)));
+    byId('filters').hidden = false;
     byId('filters').disabled = false;
     byId('upload').disabled = false;
+    byId('import-title').textContent = 'Load a different SSA data file';
+    byId('loaded-file').textContent = pendingFileName;
     selection = undefined;
     byId('coverage').textContent = 'U.S. Social Security Administration · ' + years[0] + '–' + years.at(-1);
     setStatus('');
@@ -323,18 +308,12 @@ byId('upload').addEventListener('change', event => {
   startLoad(file);
 });
 
-async function startLoad(file) {
+function startLoad(file) {
   clearTimeout(searchTimer);
   rankRequest++;
   byId('filters').disabled = true;
   byId('upload').disabled = true;
-  setStatus(file ? 'Reading the selected ZIP…' : 'Loading SSA name data…');
-  try {
-    const archive = localFile && !file ? await loadLocalArchive() : undefined;
-    worker.postMessage({ type: 'load', file, archive });
-  } catch (error) {
-    byId('upload').disabled = false;
-    setStatus(error.message);
-  }
+  pendingFileName = file.name;
+  setStatus('Reading the selected ZIP…');
+  worker.postMessage({ type: 'load', file });
 }
-startLoad();

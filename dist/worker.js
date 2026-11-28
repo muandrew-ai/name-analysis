@@ -121,18 +121,7 @@ function startNameWorker() {
     const { type, request } = input;
     try {
       if (type === 'load') {
-        let buffer;
-        if (input.file) {
-          buffer = await input.file.arrayBuffer();
-        } else {
-          if (!input.archive) importScripts('names-data.js');
-          const bytes = atob(input.archive ?? globalThis.ssaArchiveBase64);
-          delete globalThis.ssaArchiveBase64;
-          const archive = new Uint8Array(bytes.length);
-          for (let i = 0; i < bytes.length; i++) archive[i] = bytes.charCodeAt(i);
-          buffer = archive.buffer;
-        }
-        database = await loadDatabase(buffer);
+        database = await loadDatabase(await input.file.arrayBuffer());
         cachedRanking = undefined;
         self.postMessage({ type, years: database.years });
       } else if (type === 'rank') {

@@ -13,3 +13,18 @@
 .import .upload:hover{background:#00533f}
 .import .upload:has(input:disabled){opacity:.55;cursor:default}
 @media(max-width:540px){.import{grid-template-columns:1fr}.import .upload{justify-self:start}}
+.mast-nav{display:flex;gap:6px;align-items:center}
+.mast-nav a{padding:8px 11px;border-radius:8px;text-decoration:none;font-size:.875rem;font-weight:700}
+.mast-nav a[aria-current=page]{background:var(--soft);color:#004c39}
+.right-column{display:grid;gap:19px;min-width:0}
+.picked .card-head{min-height:0}
+.picked ul{margin:0;padding:0 21px 15px;list-style:none;max-height:270px;overflow:auto}
+.picked li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:4px 0}
+.picked-name{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.picked-name[aria-current]{background:var(--soft);border-color:#84ac97;color:#004c39}
+.remove-name{height:36px}
+.settings-group{max-width:560px;padding:21px;min-height:180px}
+.settings-group h2{font:normal 1.6rem/1.2 var(--serif);margin-bottom:14px}
+.settings-group select{width:112px;margin:5px 0 7px}
+.settings-group p{font-size:.875rem;color:var(--muted)}
+#settings-status{margin-top:8px;color:var(--green)}

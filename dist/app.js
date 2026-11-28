@@ -5,7 +5,11 @@ const format = new Intl.NumberFormat();
 const short = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
 const localFile = location.protocol === 'file:';
 const worker = createWorker();
-const pageSize = 10;
+const pageSizeControl = byId('page-size');
+const pageSizeKey = 'name-atlas.page-size';
+const picked = new Map();
+let pageSize = readPageSize();
+let selectFirstResult = true;
 let years = [];
 let ranking = [];
 let selection;
@@ -31,6 +35,27 @@ function createWorker() {
   }
 }
 
+function readPageSize() {
+  try {
+    const saved = localStorage.getItem(pageSizeKey);
+    if ([...pageSizeControl.options].some(option => option.value === saved)) return Number(saved);
+  } catch {
+    // Storage can be unavailable for local pages or private browsing.
+  }
+  return Number(pageSizeControl.value);
+}
+
+function showPage(moveFocus) {
+  const settings = location.hash === '#settings';
+  byId('settings-page').hidden = !settings;
+  byId('explore-page').hidden = settings;
+  const current = byId(settings ? 'settings-link' : 'explore-link');
+  byId(settings ? 'explore-link' : 'settings-link').removeAttribute('aria-current');
+  current.setAttribute('aria-current', 'page');
+  if (!settings && years.length) renderList();
+  if (moveFocus) byId(settings ? 'settings-title' : 'explore-title').focus();
+}
+
 function setStatus(message) {
   byId('status').textContent = message;
   byId('status').hidden = !message;
@@ -53,13 +78,14 @@ function defaultFilters() {
   byId('sex').value = 'all';
   byId('search').value = '';
   refreshRanking();
+  selectName(selection);
 }
 
 function rankButton(entry, index) {
   const button = document.createElement('button');
   button.className = 'row';
   button.dataset.index = index;
-  button.setAttribute('aria-pressed', String(entry.id === selection?.id));
+  button.setAttribute('aria-pressed', String(picked.has(entry.id)));
   const rank = document.createElement('span');
   rank.className = 'rank';
   rank.textContent = index + 1;
@@ -121,6 +147,54 @@ function renderList() {
   byId('next').disabled = page + 1 === pages;
 }
 
+function renderPicked() {
+  const selectedList = byId('picked-list');
+  const focused = selectedList.contains(document.activeElement) ? document.activeElement : null;
+  const rows = document.createDocumentFragment();
+  for (const entry of picked.values()) {
+    const row = document.createElement('li');
+    const show = document.createElement('button');
+    show.type = 'button';
+    show.className = 'picked-name';
+    show.textContent = entry.name;
+    show.dataset.show = entry.id;
+    if (entry.id === selection?.id) show.setAttribute('aria-current', 'true');
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'remove-name';
+    remove.textContent = 'Remove';
+    remove.setAttribute('aria-label', 'Remove ' + entry.name);
+    remove.dataset.remove = entry.id;
+    row.append(show, remove);
+    rows.append(row);
+  }
+  selectedList.replaceChildren(rows);
+  selectedList.hidden = picked.size === 0;
+  byId('picked-summary').textContent = picked.size
+    ? 'Select a name here to view its trend.'
+    : 'Choose names from the rankings to see their trends.';
+  if (focused) {
+    const selector = focused.dataset.show === undefined
+      ? '[data-remove="' + focused.dataset.remove + '"]'
+      : '[data-show="' + focused.dataset.show + '"]';
+    const nextFocus = selectedList.querySelector(selector) ??
+      selectedList.querySelector('[aria-current]') ?? list.querySelector('.row') ?? byId('search');
+    nextFocus.focus({ preventScroll: true });
+  }
+}
+
+function togglePicked(entry) {
+  if (picked.has(entry.id)) {
+    picked.delete(entry.id);
+    if (entry.id === selection?.id) selectName([...picked.values()].at(-1));
+  } else {
+    picked.set(entry.id, entry);
+    selectName(entry);
+  }
+  renderPicked();
+  renderList();
+}
+
 function selectName(entry) {
   selection = entry;
   yearSeries = [];
@@ -166,14 +240,16 @@ function renderChart() {
   const byYear = new Map(yearSeries);
   chartPoints = Array.from({ length: end - start + 1 }, (_, i) => [start + i, byYear.get(start + i) ?? null]);
   const peak = chartPoints.reduce((best, point) => point[1] > best[1] ? point : best, [null, 0]);
-  byId('total').textContent = format.format(selection.count);
+  const total = yearSeries.reduce((sum, [year, count]) =>
+    year >= from && year <= to ? sum + (count ?? 0) : sum, 0);
+  byId('total').textContent = format.format(total);
   byId('peak').textContent = peak[0] ?? '—';
   byId('trend').hidden = false;
   const chart = byId('chart');
   chart.replaceChildren();
   chart.setAttribute('aria-label', selection.name + ' reported occurrences by year, ' + start + ' to ' + end);
   const x = year => end === start ? 290 : 44 + (year - start) / (end - start) * 483;
-  const max = peak[1] || 1;
+  const max = peak[1] || 4;
   const unit = 10 ** Math.floor(Math.log10(max / 4));
   const step = Math.ceil(max / (4 * unit)) * unit;
   const ceiling = 4 * step;
@@ -228,7 +304,10 @@ worker.onmessage = ({ data }) => {
     byId('upload').disabled = false;
     byId('import-title').textContent = 'Load a different SSA data file';
     byId('loaded-file').textContent = pendingFileName;
-    selection = undefined;
+    picked.clear();
+    selectFirstResult = true;
+    selectName(undefined);
+    renderPicked();
     byId('coverage').textContent = 'U.S. Social Security Administration · ' + years[0] + '–' + years.at(-1);
     setStatus('');
     defaultFilters();
@@ -236,7 +315,12 @@ worker.onmessage = ({ data }) => {
     ranking = data.rows;
     page = 0;
     list.scrollTop = 0;
-    selectName(ranking.find(entry => entry.id === selection?.id) ?? ranking[0]);
+    if (selectFirstResult && ranking.length) {
+      picked.set(ranking[0].id, ranking[0]);
+      selectFirstResult = false;
+      selectName(ranking[0]);
+      renderPicked();
+    }
     byId('summary').textContent = format.format(ranking.length) + ' names · ' + byId('from').value + '–' + byId('to').value;
     byId('results').hidden = false;
     byId('results').setAttribute('aria-busy', 'false');
@@ -269,6 +353,7 @@ for (const id of ['from', 'to', 'sex']) {
       byId(id === 'from' ? 'to' : 'from').value = byId(id).value;
     }
     refreshRanking();
+    selectName(selection);
   });
 }
 byId('reset').addEventListener('click', defaultFilters);
@@ -284,10 +369,17 @@ byId('chart').addEventListener('pointermove', event => {
 list.addEventListener('click', event => {
   const row = event.target.closest('[data-index]');
   if (!row) return;
-  selectName(ranking[Number(row.dataset.index)]);
-  list.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
-  row.setAttribute('aria-pressed', 'true');
-  if (matchMedia('(max-width: 735px)').matches) byId('detail-title').scrollIntoView({ block: 'start' });
+  togglePicked(ranking[Number(row.dataset.index)]);
+});
+byId('picked-list').addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.remove !== undefined) {
+    togglePicked(picked.get(Number(button.dataset.remove)));
+  } else {
+    selectName(picked.get(Number(button.dataset.show)));
+    renderPicked();
+  }
 });
 list.addEventListener('scroll', () => {
   if (byId('view').value !== 'scroll') return;
@@ -317,3 +409,18 @@ function startLoad(file) {
   setStatus('Reading the selected ZIP…');
   worker.postMessage({ type: 'load', file });
 }
+
+pageSizeControl.value = pageSize;
+pageSizeControl.addEventListener('change', () => {
+  pageSize = Number(pageSizeControl.value);
+  page = 0;
+  let message = 'Saved for this browser.';
+  try {
+    localStorage.setItem(pageSizeKey, String(pageSize));
+  } catch {
+    message = 'Updated for this session.';
+  }
+  byId('settings-status').textContent = message;
+});
+window.addEventListener('hashchange', () => showPage(true));
+showPage(false);

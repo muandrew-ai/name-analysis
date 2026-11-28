@@ -10,9 +10,10 @@
 <script defer src="app.js"></script>
 </head>
 <body>
-<header class="mast"><div class="wrap mast-inner"><a class="brand" href="./"><span class="mark" aria-hidden="true">Aa</span> Name Atlas</a><a class="source" href="https://www.ssa.gov/oact/babynames/limits.html">SSA data source</a></div></header>
+<header class="mast"><div class="wrap mast-inner"><a class="brand" href="#explore"><span class="mark" aria-hidden="true">Aa</span> Name Atlas</a><nav class="mast-nav" aria-label="Main navigation"><a id="explore-link" href="#explore">Explore</a><a id="settings-link" href="#settings">Settings</a></nav></div></header>
 <main class="wrap">
-  <header class="intro"><p class="eyebrow">THE U.S. BABY NAME EXPLORER</p><h1>What’s in a name?</h1><p>Explore the names Americans gave their babies and see how their popularity changed over time.</p></header>
+<div id="explore-page">
+  <header class="intro"><p class="eyebrow">THE U.S. BABY NAME EXPLORER</p><h1 id="explore-title" tabindex="-1">What’s in a name?</h1><p>Explore the names Americans gave their babies and see how their popularity changed over time.</p></header>
   <section class="card import" aria-labelledby="import-title">
     <div>
       <h2 id="import-title">Load the SSA national data</h2>
@@ -37,6 +38,11 @@
       <div id="list" class="list"></div>
       <nav id="pager" aria-label="Ranking pages"><button id="prev">Previous</button><span id="page" aria-live="polite"></span><button id="next">Next</button></nav>
     </section>
+    <div class="right-column">
+    <section class="card picked" aria-labelledby="picked-title">
+      <div class="card-head"><div><h2 id="picked-title">Selected names</h2><p id="picked-summary">Choose names from the rankings to see their trends.</p></div></div>
+      <ul id="picked-list" aria-label="Selected names" hidden></ul>
+    </section>
     <section class="card detail" aria-labelledby="detail-title">
       <div class="card-head"><div><p class="eyebrow">NAME TREND</p><h2 id="detail-title">Select a name</h2><p id="detail-sub"></p></div><label class="view"><span class="sr-only">Chart years</span><select id="history"><option value="range">Selected years</option><option value="all">Full history</option></select></label></div>
       <div id="trend" hidden><div class="metrics"><div><span id="total">—</span><p>Occurrences in selected years</p></div><div><span id="peak">—</span><p>Peak year in chart</p></div></div>
@@ -44,8 +50,20 @@
       <label class="year-inspector"><span id="point" aria-live="polite"></span><span class="sr-only">Inspect chart year</span><input id="inspect" type="range" step="1"></label></figure></div>
       <p class="detail-note">Counts combine matching spellings when all genders are selected. SSA omits counts under five, so totals reflect published records.</p>
     </section>
+    </div>
   </div>
-  <footer><p id="coverage">U.S. Social Security Administration · National baby names</p></footer>
+</div>
+<section id="settings-page" hidden aria-labelledby="settings-title">
+  <header class="intro"><h1 id="settings-title" tabindex="-1">Settings</h1></header>
+  <section class="card settings-group" aria-labelledby="ranking-settings">
+    <h2 id="ranking-settings">Name rankings</h2>
+    <label for="page-size">Names per page</label>
+    <select id="page-size" aria-describedby="page-size-help"><option value="5">5</option><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option></select>
+    <p id="page-size-help">Applies when the rankings are in Paginated view.</p>
+    <p id="settings-status" role="status"></p>
+  </section>
+</section>
+  <footer><p id="coverage">U.S. Social Security Administration · National baby names</p><a class="source" href="https://www.ssa.gov/oact/babynames/limits.html">SSA data source</a></footer>
 </main>
 </body>
 </html>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Explore over a century of U.S. baby name popularity using Social Security Administration data.">
+<title>Name Atlas · U.S. Baby Names</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<header class="mast"><div class="wrap mast-inner"><a class="brand" href="./"><span class="mark" aria-hidden="true">Aa</span> Name Atlas</a><a class="source" href="https://www.ssa.gov/oact/babynames/limits.html">SSA data source</a></div></header>
+<main class="wrap">
+  <header class="intro"><p class="eyebrow">THE U.S. BABY NAME EXPLORER</p><h1>What’s in a name?</h1><p>Explore the names Americans gave their babies and see how their popularity changed over time.</p></header>
+  <fieldset id="filters" class="filters" disabled>
+    <legend class="sr-only">Filter names</legend>
+    <label class="search">Search by name<input type="search" id="search" placeholder="e.g. Olivia" autocomplete="off"></label>
+    <label>Gender<select id="sex"><option value="all">All genders</option><option value="F">Female</option><option value="M">Male</option></select></label>
+    <label>From year<select id="from"></select></label>
+    <label>To year<select id="to"></select></label>
+    <button id="reset" type="button">Reset filters</button>
+  </fieldset>
+  <p id="status" class="status" role="status">Loading SSA name data…</p>
+  <div class="columns" id="results" hidden>
+    <section class="card rankings" aria-labelledby="ranking-title">
+      <div class="card-head"><div><h2 id="ranking-title">Name rankings</h2><p id="summary"></p></div><label class="view"><span class="sr-only">List view</span><select id="view"><option value="pages">Paginated</option><option value="scroll">Continuous</option></select></label></div>
+      <div class="table-head" aria-hidden="true"><span>Rank</span><span>Name</span><span>Frequency</span></div>
+      <div id="list" class="list"></div>
+      <nav id="pager" aria-label="Ranking pages"><button id="prev">Previous</button><span id="page" aria-live="polite"></span><button id="next">Next</button></nav>
+    </section>
+    <section class="card detail" aria-labelledby="detail-title">
+      <div class="card-head"><div><p class="eyebrow">NAME TREND</p><h2 id="detail-title">Select a name</h2><p id="detail-sub"></p></div><label class="view"><span class="sr-only">Chart years</span><select id="history"><option value="range">Selected years</option><option value="all">Full history</option></select></label></div>
+      <div id="trend" hidden><div class="metrics"><div><span id="total">—</span><p>Occurrences in selected years</p></div><div><span id="peak">—</span><p>Peak year in chart</p></div></div>
+      <figure><figcaption>Reported occurrences by year</figcaption><div id="plot"><svg id="chart" viewBox="0 0 550 276" role="img"></svg></div>
+      <label class="year-inspector"><span id="point" aria-live="polite"></span><span class="sr-only">Inspect chart year</span><input id="inspect" type="range" step="1"></label></figure></div>
+      <p class="detail-note">Counts combine matching spellings when all genders are selected. SSA omits counts under five, so totals reflect published records.</p>
+    </section>
+  </div>
+  <footer><p id="coverage">U.S. Social Security Administration · National baby names</p><label class="upload">Load an SSA ZIP<input type="file" accept=".zip,application/zip" id="upload"></label></footer>
+</main>
+</body>
+</html>

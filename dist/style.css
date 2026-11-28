@@ -56,3 +56,7 @@
 #archive-controls label{grid-column:1/-1}
 #archive-controls button{white-space:nowrap}
 @media(min-width:736px) and (max-width:890px){.filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.view-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.view-actions button{height:36px}
+#view-status{color:var(--muted);font-size:.875rem}
+#view-status:empty{display:none}

@@ -9,6 +9,7 @@ const pageSizeControl = byId('page-size');
 const pageSizeKey = 'name-atlas.page-size';
 const sparklineControl = byId('show-sparklines');
 const sparklineKey = 'name-atlas.show-sparklines';
+const savedViewKey = 'name-atlas.saved-view.v1';
 const picked = new Map();
 const lineColors = ['#007457', '#3759b7', '#b03260', '#a45100', '#6843a4',
   '#007094', '#ae3724', '#536d10', '#8a367e', '#346270'];
@@ -31,6 +32,8 @@ let seriesRequest = 0;
 let searchTimer;
 let scrollFrame;
 let pendingFileName;
+let pendingRestore;
+let restoreRequest = 0;
 const list = byId('list');
 const archiveSelect = byId('server-archive');
 const maxFrequencyInput = byId('max-frequency');
@@ -69,6 +72,88 @@ function savePreference(key, value) {
     message = 'Updated for this session.';
   }
   byId('settings-status').textContent = message;
+}
+
+function readSavedView() {
+  try {
+    const view = JSON.parse(readPreference(savedViewKey));
+    if (!view || !Number.isInteger(view.from) || !Number.isInteger(view.to) || view.from > view.to ||
+      !['all', 'F', 'M'].includes(view.sex) || typeof view.search !== 'string' ||
+      (view.maxFrequency !== null && (!Number.isInteger(view.maxFrequency) || view.maxFrequency < 0)) ||
+      !['range', 'all'].includes(view.history) || !Array.isArray(view.names) ||
+      !view.names.every(entry => entry && typeof entry.name === 'string' && typeof entry.enabled === 'boolean')) {
+      return null;
+    }
+    return view;
+  } catch {
+    return null;
+  }
+}
+
+function saveView() {
+  if (!maxFrequencyInput.reportValidity()) return;
+  const view = {
+    from: Number(byId('from').value),
+    to: Number(byId('to').value),
+    sex: byId('sex').value,
+    search: byId('search').value,
+    maxFrequency,
+    history: byId('history').value,
+    names: [...picked.values()].map(({ name, enabled }) => ({ name, enabled })),
+  };
+  try {
+    localStorage.setItem(savedViewKey, JSON.stringify(view));
+    byId('restore-view').disabled = false;
+    byId('view-status').textContent = 'View saved in this browser.';
+  } catch {
+    byId('view-status').textContent = 'This browser could not save the view.';
+  }
+}
+
+function restoreView() {
+  const view = readSavedView();
+  if (!view) {
+    byId('restore-view').disabled = true;
+    byId('view-status').textContent = 'No saved view is available.';
+    return;
+  }
+  pendingRestore = view;
+  byId('restore-view').disabled = true;
+  byId('save-view').disabled = true;
+  byId('view-status').textContent = 'Restoring saved view…';
+  worker.postMessage({ type: 'resolve-names', request: ++restoreRequest, names: view.names });
+}
+
+function finishRestore(entries) {
+  const view = pendingRestore;
+  pendingRestore = undefined;
+  const nearestYear = year => years.reduce((nearest, available) =>
+    Math.abs(available - year) < Math.abs(nearest - year) ? available : nearest);
+  const from = nearestYear(view.from);
+  const to = nearestYear(view.to);
+  byId('from').value = from;
+  byId('to').value = to;
+  byId('sex').value = view.sex;
+  byId('search').value = view.search;
+  maxFrequency = view.maxFrequency;
+  maxFrequencyInput.value = maxFrequency ?? '';
+  maxFrequencyInput.removeAttribute('aria-invalid');
+  byId('history').value = view.history;
+  inspectedYear = undefined;
+  picked.clear();
+  nextColor = 0;
+  selectFirstResult = false;
+  for (const entry of entries) addName(entry, entry.enabled);
+  renderPicked();
+  updateRankingSelection();
+  refreshRanking();
+  refreshChart();
+  byId('restore-view').disabled = false;
+  byId('save-view').disabled = false;
+  const notes = ['View restored.'];
+  if (entries.length < view.names.length) notes.push('Some saved names are unavailable in this dataset.');
+  if (from !== view.from || to !== view.to) notes.push('The years were adjusted to fit this dataset.');
+  byId('view-status').textContent = notes.join(' ');
 }
 
 function showPage(moveFocus) {
@@ -256,10 +341,10 @@ function colorSwatch(color) {
   return swatch;
 }
 
-function addName(entry) {
+function addName(entry, enabled = true) {
   const index = nextColor++;
   const color = lineColors[index] ?? 'hsl(' + ((index * 137.508) % 360).toFixed(4) + ' 70% 35%)';
-  picked.set(entry.id, { name: entry.name, color, enabled: true });
+  picked.set(entry.id, { name: entry.name, color, enabled });
 }
 
 function renderPicked() {
@@ -474,6 +559,9 @@ worker.onmessage = ({ data }) => {
     for (const id of ['from', 'to']) byId(id).replaceChildren(...years.map(year => new Option(year, year)));
     byId('filters').hidden = false;
     byId('filters').disabled = false;
+    byId('save-view').disabled = false;
+    byId('restore-view').disabled = !readSavedView();
+    byId('view-status').textContent = '';
     setImportBusy(false);
     byId('import-title').textContent = 'Load a different SSA data file';
     byId('loaded-file').textContent = pendingFileName;
@@ -487,6 +575,13 @@ worker.onmessage = ({ data }) => {
     byId('coverage').textContent = 'U.S. Social Security Administration · ' + years[0] + '–' + years.at(-1);
     setStatus('');
     defaultFilters();
+  } else if (data.type === 'resolve-names' && data.request === restoreRequest && pendingRestore) {
+    finishRestore(data.entries);
+  } else if (data.type === 'error' && data.operation === 'resolve-names' && data.request === restoreRequest) {
+    pendingRestore = undefined;
+    byId('restore-view').disabled = false;
+    byId('save-view').disabled = false;
+    byId('view-status').textContent = 'The saved view could not be restored.';
   } else if (data.type === 'rank' && data.request === rankRequest) {
     ranking = data.rows;
     rankRange = data.range;
@@ -554,6 +649,8 @@ for (const id of ['from', 'to', 'sex']) {
   });
 }
 byId('reset').addEventListener('click', defaultFilters);
+byId('save-view').addEventListener('click', saveView);
+byId('restore-view').addEventListener('click', restoreView);
 byId('history').addEventListener('change', () => {
   if (byId('trend').getAttribute('aria-busy') !== 'true') renderChart();
 });
@@ -620,6 +717,11 @@ byId('archive-form').addEventListener('submit', event => {
 function startLoad({ file, url, name }) {
   clearTimeout(searchTimer);
   rankRequest++;
+  restoreRequest++;
+  pendingRestore = undefined;
+  byId('save-view').disabled = false;
+  byId('restore-view').disabled = !readSavedView();
+  byId('view-status').textContent = '';
   byId('filters').disabled = true;
   setImportBusy(true);
   pendingFileName = name;

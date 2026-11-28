@@ -74,7 +74,7 @@ function startNameWorker() {
       if (!rows.length) throw new Error('No SSA records found for ' + year + '.');
       records.set(year, Int32Array.from(rows));
     }
-    return { names, records, years };
+    return { names, ids, records, years };
   }
 
   function matches(sex, signedCount) {
@@ -151,6 +151,13 @@ function startNameWorker() {
       } else if (type === 'rank') {
         const { from, to, sex, search, maxFrequency = null } = input;
         self.postMessage({ type, request, range: { from, to, sex }, rows: rank(from, to, sex, search, maxFrequency) });
+      } else if (type === 'resolve-names') {
+        const entries = [];
+        for (const { name, enabled } of input.names) {
+          const id = database.ids.get(name.toLowerCase());
+          if (id !== undefined) entries.push({ id, name: database.names[id].label, enabled });
+        }
+        self.postMessage({ type, request, entries });
       } else if (type === 'series' || type === 'sparklines') {
         self.postMessage({ type, request, series: series(input.ids, input.sex, input.from, input.to) });
       }

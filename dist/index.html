@@ -38,6 +38,11 @@
     <label>To year<select id="to"></select></label>
     <label>Max yearly frequency<input type="number" id="max-frequency" min="0" step="1" placeholder="No limit"></label>
     <button id="reset" type="button">Reset filters</button>
+    <div class="view-actions">
+      <button id="save-view" type="button">Save view</button>
+      <button id="restore-view" type="button" disabled>Restore view</button>
+      <p id="view-status" role="status"></p>
+    </div>
   </fieldset>
   <div class="columns" id="results" hidden>
     <section class="card rankings" aria-labelledby="ranking-title">

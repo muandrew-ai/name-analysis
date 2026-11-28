@@ -18,15 +18,15 @@
 .mast-nav a[aria-current=page]{background:var(--soft);color:#004c39}
 .right-column{display:grid;gap:19px;min-width:0}
 .picked .card-head{min-height:0}
-.picked ul{margin:0;padding:0 21px 15px;list-style:none;max-height:270px;overflow:auto}
+.picked ul{margin:0;padding:0 21px 15px;list-style:none;height:124px;overflow:auto}
 .picked li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:4px 0}
 .picked-name{display:flex;align-items:center;gap:8px;min-height:36px;min-width:0;cursor:pointer}
 .picked-name input{width:17px;height:17px;flex:none;margin:0;accent-color:var(--green)}
 .picked-name span:last-child{overflow-wrap:anywhere}
 .picked-name:has(input:not(:checked)){color:var(--muted)}
 .series-swatch{display:inline-block;width:13px;height:13px;border-radius:3px;flex:none}
-#chart-status{margin:0 21px 16px;color:var(--muted);font-size:.875rem}
-#point-values{display:grid;gap:4px;margin:8px 0 0;padding:0;list-style:none;max-height:195px;overflow:auto}
+#chart-status{position:absolute;inset:0 21px;display:grid;place-items:center;text-align:center;color:var(--muted);font-size:.875rem}
+#point-values{display:grid;gap:4px;margin:8px 0 0;padding:0;list-style:none;height:70px;align-content:start;overflow:auto}
 #point-values li{display:grid;grid-template-columns:13px minmax(0,1fr) auto;align-items:center;gap:8px;font-size:.875rem}
 #point-values li span:nth-child(2){overflow-wrap:anywhere}
 #point-values li span:last-child{font-variant-numeric:tabular-nums;color:var(--muted)}
@@ -38,3 +38,16 @@
 .settings-group select{width:112px;margin:5px 0 7px}
 .settings-group p{font-size:.875rem;color:var(--muted)}
 #settings-status{margin-top:8px;color:var(--green)}
+.detail .card-head>div{min-width:0}
+.detail h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#detail-sub{min-height:1.45em}
+.chart-frame{position:relative}
+#trend.trend-concealed{visibility:hidden}
+.show-sparklines .table-head,.show-sparklines .row{grid-template-columns:45px minmax(0,1fr) minmax(46px,17%) minmax(74px,23%)}
+.sparkline{display:block;min-width:0;color:var(--green)}
+.sparkline svg{display:block;width:100%;height:24px}
+.sparkline path{fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.sparkline circle{fill:currentColor}
+.sparkline-setting{display:flex;align-items:center;gap:8px;margin-top:17px}
+.sparkline-setting input{margin:0;accent-color:var(--green)}
+@media(max-width:540px){.show-sparklines .table-head,.show-sparklines .row{grid-template-columns:35px minmax(0,1fr) minmax(35px,15%) minmax(74px,23%)}}

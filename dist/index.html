@@ -34,22 +34,24 @@
   <div class="columns" id="results" hidden>
     <section class="card rankings" aria-labelledby="ranking-title">
       <div class="card-head"><div><h2 id="ranking-title">Name rankings</h2><p id="summary"></p></div><label class="view"><span class="sr-only">List view</span><select id="view"><option value="pages">Paginated</option><option value="scroll">Continuous</option></select></label></div>
-      <div class="table-head" aria-hidden="true"><span>Rank</span><span>Name</span><span>Frequency</span></div>
+      <div class="table-head" aria-hidden="true"><span>Rank</span><span>Name</span><span id="trend-heading" hidden>Trend</span><span>Frequency</span></div>
       <div id="list" class="list"></div>
       <nav id="pager" aria-label="Ranking pages"><button id="prev">Previous</button><span id="page" aria-live="polite"></span><button id="next">Next</button></nav>
     </section>
     <div class="right-column">
     <section class="card picked" aria-labelledby="picked-title">
-      <div class="card-head"><div><h2 id="picked-title">Selected names</h2><p id="picked-summary">Choose names from the rankings to see their trends.</p></div></div>
-      <ul id="picked-list" aria-label="Selected names" hidden></ul>
+      <div class="card-head"><div><h2 id="picked-title">Selected names</h2><p>Choose names from the rankings, then check the ones to show.</p></div></div>
+      <ul id="picked-list" aria-label="Selected names"></ul>
     </section>
     <section class="card detail" aria-labelledby="detail-title">
       <div class="card-head"><div><h2 id="detail-title">Name trends</h2><p id="detail-sub"></p></div><label class="view"><span class="sr-only">Chart years</span><select id="history"><option value="range">Selected years</option><option value="all">Full history</option></select></label></div>
+      <div class="chart-frame">
       <p id="chart-status" role="status" hidden></p>
-      <div id="trend" hidden><div class="metrics" id="metrics"><div><span id="total">—</span><p>Occurrences in selected years</p></div><div><span id="peak">—</span><p>Peak year in chart</p></div></div>
+      <div id="trend" class="trend-concealed" inert><div class="metrics" id="metrics"><div><span id="total">—</span><p>Occurrences in selected years</p></div><div><span id="peak">—</span><p>Peak year in chart</p></div></div>
       <figure><figcaption>Reported occurrences by year</figcaption><div id="plot"><svg id="chart" viewBox="0 0 550 276" role="img"></svg></div>
       <label class="year-inspector"><span id="point" aria-hidden="true"></span><span class="sr-only">Inspect chart year</span><input id="inspect" type="range" step="1"></label>
       <ul id="point-values" aria-label="Occurrences for the chart year"></ul></figure></div>
+      </div>
       <p class="detail-note">Counts combine matching spellings when all genders are selected. SSA omits counts under five, so totals reflect published records.</p>
     </section>
     </div>
@@ -62,6 +64,8 @@
     <label for="page-size">Names per page</label>
     <select id="page-size" aria-describedby="page-size-help"><option value="5">5</option><option value="10" selected>10</option><option value="25">25</option><option value="50">50</option><option value="100">100</option></select>
     <p id="page-size-help">Applies when the rankings are in Paginated view.</p>
+    <label class="sparkline-setting"><input type="checkbox" id="show-sparklines" aria-describedby="sparkline-help"> Show trend lines in paginated rankings</label>
+    <p id="sparkline-help">Each line shows the name’s reported counts in the selected years.</p>
     <p id="settings-status" role="status"></p>
   </section>
 </section>

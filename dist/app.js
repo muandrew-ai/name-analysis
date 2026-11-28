@@ -7,11 +7,18 @@ const localFile = location.protocol === 'file:';
 const worker = createWorker();
 const pageSizeControl = byId('page-size');
 const pageSizeKey = 'name-atlas.page-size';
+const sparklineControl = byId('show-sparklines');
+const sparklineKey = 'name-atlas.show-sparklines';
 const picked = new Map();
 const lineColors = ['#007457', '#3759b7', '#b03260', '#a45100', '#6843a4',
   '#007094', '#ae3724', '#536d10', '#8a367e', '#346270'];
 let nextColor = 0;
 let pageSize = readPageSize();
+let showSparklines = readPreference(sparklineKey) === 'true';
+let rankRange;
+let sparklineRequest = 0;
+let visibleSparklines;
+let inspectedYear;
 let selectFirstResult = true;
 let years = [];
 let ranking = [];
@@ -37,14 +44,28 @@ function createWorker() {
   }
 }
 
-function readPageSize() {
+function readPreference(key) {
   try {
-    const saved = localStorage.getItem(pageSizeKey);
-    if ([...pageSizeControl.options].some(option => option.value === saved)) return Number(saved);
+    return localStorage.getItem(key);
   } catch {
-    // Storage can be unavailable for local pages or private browsing.
+    return null;
   }
-  return Number(pageSizeControl.value);
+}
+
+function readPageSize() {
+  const saved = readPreference(pageSizeKey);
+  return [...pageSizeControl.options].some(option => option.value === saved)
+    ? Number(saved) : Number(pageSizeControl.value);
+}
+
+function savePreference(key, value) {
+  let message = 'Saved for this browser.';
+  try {
+    localStorage.setItem(key, String(value));
+  } catch {
+    message = 'Updated for this session.';
+  }
+  byId('settings-status').textContent = message;
 }
 
 function showPage(moveFocus) {
@@ -83,7 +104,7 @@ function defaultFilters() {
   refreshChart();
 }
 
-function rankButton(entry, index) {
+function rankButton(entry, index, withTrend) {
   const button = document.createElement('button');
   button.className = 'row';
   button.dataset.index = index;
@@ -102,12 +123,21 @@ function rankButton(entry, index) {
   bar.style.width = (entry.count / ranking[0].count * 100) + '%';
   bar.setAttribute('aria-hidden', 'true');
   value.prepend(bar);
-  button.append(rank, name, value);
+  button.append(rank, name);
+  if (withTrend) {
+    const trend = document.createElement('span');
+    trend.className = 'sparkline';
+    button.append(trend);
+  }
+  button.append(value);
   return button;
 }
 
 function renderList() {
   const continuous = byId('view').value === 'scroll' && ranking.length > 0;
+  const withTrend = showSparklines && byId('view').value === 'pages';
+  byId('results').classList.toggle('show-sparklines', withTrend);
+  byId('trend-heading').hidden = !withTrend;
   list.classList.toggle('continuous', continuous);
   byId('pager').hidden = continuous || !ranking.length;
   if (!ranking.length) {
@@ -136,7 +166,7 @@ function renderList() {
     return node;
   };
   if (continuous) fragment.append(spacer(start));
-  for (let i = start; i < end; i++) fragment.append(rankButton(ranking[i], i));
+  for (let i = start; i < end; i++) fragment.append(rankButton(ranking[i], i, withTrend));
   if (continuous) fragment.append(spacer(ranking.length - end));
   const focusedIndex = list.contains(document.activeElement) ? document.activeElement.dataset.index : undefined;
   list.replaceChildren(fragment);
@@ -147,6 +177,47 @@ function renderList() {
   byId('page').textContent = 'Page ' + format.format(page + 1) + ' of ' + format.format(pages);
   byId('prev').disabled = page === 0;
   byId('next').disabled = page + 1 === pages;
+  if (withTrend) requestSparklines(start, end);
+}
+
+function requestSparklines(start, end) {
+  const ids = ranking.slice(start, end).map(entry => entry.id);
+  const key = JSON.stringify([rankRange, ids]);
+  if (visibleSparklines?.key === key) {
+    renderSparklines();
+    return;
+  }
+  visibleSparklines = { key };
+  worker.postMessage({ type: 'sparklines', request: ++sparklineRequest, ids, ...rankRange });
+}
+
+function renderSparklines() {
+  if (!visibleSparklines?.series) return;
+  for (const row of list.querySelectorAll('.row')) {
+    const slot = row.querySelector('.sparkline');
+    if (!slot) continue;
+    const series = visibleSparklines.series.get(ranking[Number(row.dataset.index)].id);
+    if (!series) continue;
+    const svg = svgElement('svg', { viewBox: '0 0 88 24', 'aria-hidden': 'true' });
+    const max = Math.max(...series, 1);
+    let path = '';
+    for (const [i, count] of series.entries()) {
+      if (!count) continue;
+      const x = series.length === 1 ? 44 : 3 + 82 * i / (series.length - 1);
+      const y = 21 - 18 * count / max;
+      path += (series[i - 1] ? 'L' : 'M') + x + ',' + y;
+      if (!series[i - 1] && !series[i + 1]) svg.append(svgElement('circle', { cx: x, cy: y, r: 2 }));
+    }
+    svg.prepend(svgElement('path', { d: path }));
+    slot.replaceChildren(svg);
+  }
+}
+
+function updateRankingSelection() {
+  for (const row of list.querySelectorAll('.row')) {
+    const entry = ranking[Number(row.dataset.index)];
+    row.setAttribute('aria-pressed', String(picked.has(entry.id)));
+  }
 }
 
 function colorSwatch(color) {
@@ -166,6 +237,7 @@ function addName(entry) {
 function renderPicked() {
   const selectedList = byId('picked-list');
   const focused = selectedList.contains(document.activeElement) ? document.activeElement : null;
+  const scrollTop = selectedList.scrollTop;
   const rows = document.createDocumentFragment();
   for (const [id, entry] of picked) {
     const row = document.createElement('li');
@@ -190,10 +262,7 @@ function renderPicked() {
     rows.append(row);
   }
   selectedList.replaceChildren(rows);
-  selectedList.hidden = picked.size === 0;
-  byId('picked-summary').textContent = picked.size
-    ? 'Check the names you want to show on the chart.'
-    : 'Choose names from the rankings to see their trends.';
+  selectedList.scrollTop = scrollTop;
   if (focused) {
     const selector = focused.dataset.enable === undefined
       ? '[data-remove="' + focused.dataset.remove + '"]'
@@ -208,24 +277,32 @@ function togglePicked(entry) {
   if (picked.has(entry.id)) picked.delete(entry.id);
   else addName(entry);
   renderPicked();
-  renderList();
+  updateRankingSelection();
   refreshChart();
 }
 
 function refreshChart() {
   const ids = [...picked].filter(([, entry]) => entry.enabled).map(([id]) => id);
   const request = ++seriesRequest;
-  yearSeries = [];
-  chartYears = [];
+  const trend = byId('trend');
+  const status = byId('chart-status');
   byId('detail-title').textContent = ids.length === 1 ? picked.get(ids[0]).name : 'Name trends';
   byId('detail-sub').textContent = ids.length ? byId('sex').selectedOptions[0].textContent : '';
   byId('history').disabled = !ids.length;
-  byId('trend').hidden = true;
-  byId('chart-status').hidden = false;
-  byId('chart-status').textContent = ids.length
-    ? 'Loading trends…'
-    : picked.size ? 'Enable a selected name to show it on the chart.' : 'Choose names from the rankings to see their trends.';
-  if (ids.length) worker.postMessage({ type: 'series', request, ids, sex: byId('sex').value });
+  trend.setAttribute('aria-busy', String(ids.length > 0));
+  if (ids.length) {
+    worker.postMessage({ type: 'series', request, ids, sex: byId('sex').value });
+    status.hidden = !trend.inert;
+    status.textContent = 'Loading trends…';
+  } else {
+    yearSeries = [];
+    chartYears = [];
+    trend.inert = true;
+    trend.classList.add('trend-concealed');
+    status.hidden = false;
+    status.textContent = picked.size
+      ? 'Enable a selected name to show it on the chart.' : 'Choose names from the rankings to see their trends.';
+  }
 }
 
 function svgElement(tag, attributes, content) {
@@ -239,6 +316,7 @@ function inspectYear(index) {
   const year = chartYears[index];
   if (year === undefined || chartGeometry.inspectedIndex === index) return;
   chartGeometry.inspectedIndex = index;
+  inspectedYear = year;
   const { x, y, guide, lines } = chartGeometry;
   const inspect = byId('inspect');
   inspect.value = index;
@@ -291,17 +369,19 @@ function renderChart() {
       }
     }
   }
-  byId('metrics').hidden = lines.length !== 1;
-  if (lines.length === 1) {
-    let total = 0;
-    for (const [year, count] of lines[0].byYear) {
+  let total = 0;
+  for (const { byYear } of lines) {
+    for (const [year, count] of byYear) {
       if (year >= from && year <= to) total += count;
     }
-    byId('total').textContent = format.format(total);
-    byId('peak').textContent = peak ? peakYear : '—';
   }
+  byId('total').textContent = format.format(total);
+  byId('peak').textContent = peak ? peakYear : '—';
+  const trend = byId('trend');
+  trend.setAttribute('aria-busy', 'false');
+  trend.inert = false;
+  trend.classList.remove('trend-concealed');
   byId('chart-status').hidden = true;
-  byId('trend').hidden = false;
 
   const chart = byId('chart');
   chart.replaceChildren();
@@ -338,7 +418,8 @@ function renderChart() {
   byId('inspect').min = 0;
   byId('inspect').max = chartYears.length - 1;
   byId('inspect').disabled = chartYears.length === 1;
-  inspectYear(peakYear - start);
+  const yearToInspect = inspectedYear ?? peakYear;
+  inspectYear(Math.max(0, Math.min(end, yearToInspect) - start));
 }
 
 function drawSeries(chart, { id, entry, counts }, index, x, y) {
@@ -370,6 +451,9 @@ worker.onmessage = ({ data }) => {
     byId('loaded-file').textContent = pendingFileName;
     picked.clear();
     nextColor = 0;
+    inspectedYear = undefined;
+    sparklineRequest++;
+    visibleSparklines = undefined;
     selectFirstResult = true;
     renderPicked();
     byId('coverage').textContent = 'U.S. Social Security Administration · ' + years[0] + '–' + years.at(-1);
@@ -377,6 +461,7 @@ worker.onmessage = ({ data }) => {
     defaultFilters();
   } else if (data.type === 'rank' && data.request === rankRequest) {
     ranking = data.rows;
+    rankRange = data.range;
     page = 0;
     list.scrollTop = 0;
     if (selectFirstResult && ranking.length) {
@@ -389,15 +474,21 @@ worker.onmessage = ({ data }) => {
     byId('results').hidden = false;
     byId('results').setAttribute('aria-busy', 'false');
     renderList();
+  } else if (data.type === 'sparklines' && data.request === sparklineRequest) {
+    visibleSparklines.series = new Map(data.series);
+    renderSparklines();
   } else if (data.type === 'series' && data.request === seriesRequest) {
     yearSeries = data.series;
     renderChart();
   } else if (data.type === 'error' && (data.operation === 'load' ||
+    (data.operation === 'sparklines' && data.request === sparklineRequest) ||
     (data.operation === 'rank' && data.request === rankRequest) ||
     (data.operation === 'series' && data.request === seriesRequest))) {
     byId('results').setAttribute('aria-busy', 'false');
     byId('upload').disabled = false;
     byId('filters').disabled = !years.length;
+    if (data.operation === 'sparklines') visibleSparklines = undefined;
+    if (data.operation === 'series') byId('trend').setAttribute('aria-busy', 'false');
     setStatus(data.message);
   }
 };
@@ -421,7 +512,9 @@ for (const id of ['from', 'to', 'sex']) {
   });
 }
 byId('reset').addEventListener('click', defaultFilters);
-byId('history').addEventListener('change', renderChart);
+byId('history').addEventListener('change', () => {
+  if (byId('trend').getAttribute('aria-busy') !== 'true') renderChart();
+});
 byId('inspect').addEventListener('input', event => inspectYear(Number(event.target.value)));
 for (const type of ['pointerover', 'pointerout']) {
   document.querySelector('.right-column').addEventListener(type, event => {
@@ -454,7 +547,7 @@ byId('picked-list').addEventListener('click', event => {
   if (!remove) return;
   picked.delete(Number(remove.dataset.remove));
   renderPicked();
-  renderList();
+  updateRankingSelection();
   refreshChart();
 });
 list.addEventListener('scroll', () => {
@@ -490,13 +583,12 @@ pageSizeControl.value = pageSize;
 pageSizeControl.addEventListener('change', () => {
   pageSize = Number(pageSizeControl.value);
   page = 0;
-  let message = 'Saved for this browser.';
-  try {
-    localStorage.setItem(pageSizeKey, String(pageSize));
-  } catch {
-    message = 'Updated for this session.';
-  }
-  byId('settings-status').textContent = message;
+  savePreference(pageSizeKey, pageSize);
+});
+sparklineControl.checked = showSparklines;
+sparklineControl.addEventListener('change', () => {
+  showSparklines = sparklineControl.checked;
+  savePreference(sparklineKey, showSparklines);
 });
 window.addEventListener('hashchange', () => showPage(true));
 showPage(false);

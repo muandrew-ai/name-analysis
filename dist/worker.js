@@ -105,10 +105,13 @@ function startNameWorker() {
       : cachedRanking.ranking;
   }
 
-  function series(ids, sex) {
-    const result = new Map(ids.map(id => [id, new Float64Array(database.years.length)]));
-    for (const [index, year] of database.years.entries()) {
+  function series(ids, sex, start, end) {
+    const chartYears = start === undefined ? database.years
+      : Array.from({ length: end - start + 1 }, (_, index) => start + index);
+    const result = new Map(ids.map(id => [id, new Float64Array(chartYears.length)]));
+    for (const [index, year] of chartYears.entries()) {
       const rows = database.records.get(year);
+      if (!rows) continue;
       for (let i = 0; i < rows.length; i += 2) {
         const counts = result.get(rows[i]);
         const count = rows[i + 1];
@@ -126,9 +129,10 @@ function startNameWorker() {
         cachedRanking = undefined;
         self.postMessage({ type, years: database.years });
       } else if (type === 'rank') {
-        self.postMessage({ type, request, rows: rank(input.from, input.to, input.sex, input.search) });
-      } else if (type === 'series') {
-        self.postMessage({ type, request, series: series(input.ids, input.sex) });
+        const { from, to, sex, search } = input;
+        self.postMessage({ type, request, range: { from, to, sex }, rows: rank(from, to, sex, search) });
+      } else if (type === 'series' || type === 'sparklines') {
+        self.postMessage({ type, request, series: series(input.ids, input.sex, input.from, input.to) });
       }
     } catch (error) {
       self.postMessage({ type: 'error', operation: type, request, message: error.message });

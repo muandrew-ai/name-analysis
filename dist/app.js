@@ -33,6 +33,8 @@ let scrollFrame;
 let pendingFileName;
 const list = byId('list');
 const archiveSelect = byId('server-archive');
+const maxFrequencyInput = byId('max-frequency');
+let maxFrequency = null;
 
 function createWorker() {
   if (!localFile) return new Worker('worker.js');
@@ -113,7 +115,7 @@ function refreshRanking() {
   byId('results').setAttribute('aria-busy', 'true');
   worker.postMessage({
     type: 'rank', request: ++rankRequest, from: Number(byId('from').value), to: Number(byId('to').value),
-    sex: byId('sex').value, search: byId('search').value.trim().toLowerCase(),
+    sex: byId('sex').value, search: byId('search').value.trim().toLowerCase(), maxFrequency,
   });
 }
 
@@ -123,6 +125,9 @@ function defaultFilters() {
   byId('to').value = lastYear;
   byId('sex').value = 'all';
   byId('search').value = '';
+  maxFrequencyInput.value = '';
+  maxFrequencyInput.removeAttribute('aria-invalid');
+  maxFrequency = null;
   refreshRanking();
   refreshChart();
 }
@@ -523,10 +528,22 @@ worker.onerror = () => {
   setStatus('The data worker could not start. Try reloading the page in a current browser.');
 };
 
-byId('search').addEventListener('input', () => {
+function scheduleRanking() {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(refreshRanking, 130);
+}
+
+byId('search').addEventListener('input', scheduleRanking);
+maxFrequencyInput.addEventListener('input', () => {
+  if (!maxFrequencyInput.validity.valid) {
+    maxFrequencyInput.setAttribute('aria-invalid', 'true');
+    return;
+  }
+  maxFrequencyInput.removeAttribute('aria-invalid');
+  maxFrequency = maxFrequencyInput.value === '' ? null : maxFrequencyInput.valueAsNumber;
+  scheduleRanking();
 });
+maxFrequencyInput.addEventListener('change', () => maxFrequencyInput.reportValidity());
 for (const id of ['from', 'to', 'sex']) {
   byId(id).addEventListener('change', () => {
     if (Number(byId('from').value) > Number(byId('to').value)) {

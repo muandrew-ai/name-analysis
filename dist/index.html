@@ -6,6 +6,7 @@
 <meta name="description" content="Explore over a century of U.S. baby name popularity using Social Security Administration data.">
 <title>Name Atlas · U.S. Baby Names</title>
 <link rel="stylesheet" href="style.css">
+<script defer src="worker.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -36,7 +37,7 @@
       <p class="detail-note">Counts combine matching spellings when all genders are selected. SSA omits counts under five, so totals reflect published records.</p>
     </section>
   </div>
-  <footer><p id="coverage">U.S. Social Security Administration · National baby names</p><label class="upload">Load an SSA ZIP<input type="file" accept=".zip,application/zip" id="upload"></label></footer>
+  <footer><p id="coverage">U.S. Social Security Administration · National baby names</p><label class="upload">Load an SSA ZIP<input type="file" accept=".zip,application/zip" id="upload" disabled></label></footer>
 </main>
 </body>
 </html>

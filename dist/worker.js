@@ -1,142 +1,149 @@
 'use strict';
 
-let database;
-let cachedRanking;
+function startNameWorker() {
+  let database;
+  let cachedRanking;
 
-function zipEntries(buffer) {
-  const view = new DataView(buffer);
-  let end = view.byteLength - 22;
-  const minimum = Math.max(0, end - 65535);
-  while (end >= minimum && end >= 0 && (
-    view.getUint32(end, true) !== 0x06054b50 ||
-    end + 22 + view.getUint16(end + 20, true) !== view.byteLength
-  )) end--;
-  if (end < minimum || end < 0) throw new Error('Choose a valid SSA national ZIP file.');
+  function zipEntries(buffer) {
+    const view = new DataView(buffer);
+    let end = view.byteLength - 22;
+    const minimum = Math.max(0, end - 65535);
+    while (end >= minimum && end >= 0 && (
+      view.getUint32(end, true) !== 0x06054b50 ||
+      end + 22 + view.getUint16(end + 20, true) !== view.byteLength
+    )) end--;
+    if (end < minimum || end < 0) throw new Error('Choose a valid SSA national ZIP file.');
 
-  const entries = new Map();
-  let offset = view.getUint32(end + 16, true);
-  const count = view.getUint16(end + 10, true);
-  const decoder = new TextDecoder();
-  for (let i = 0; i < count; i++) {
-    if (view.getUint32(offset, true) !== 0x02014b50) throw new Error('Invalid ZIP directory.');
-    const nameLength = view.getUint16(offset + 28, true);
-    const path = decoder.decode(new Uint8Array(buffer, offset + 46, nameLength));
-    const match = /(?:^|\/)yob(\d{4})\.txt$/i.exec(path);
-    if (match) {
-      const year = Number(match[1]);
-      if (entries.has(year)) throw new Error('The ZIP contains duplicate years.');
-      const local = view.getUint32(offset + 42, true);
-      if (view.getUint32(local, true) !== 0x04034b50) throw new Error('Invalid ZIP entry.');
-      const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-      entries.set(year, {
-        method: view.getUint16(offset + 10, true),
-        data: new Uint8Array(buffer, start, view.getUint32(offset + 20, true)),
-      });
-    }
-    offset += 46 + nameLength + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
-  }
-  if (!entries.size) throw new Error('The ZIP must contain national SSA yobYYYY.txt files.');
-  return entries;
-}
-
-async function loadDatabase(buffer) {
-  const names = [];
-  const ids = new Map();
-  const records = new Map();
-  const entries = zipEntries(buffer);
-  const years = [...entries.keys()].sort((a, b) => a - b);
-  const decoder = new TextDecoder();
-  for (const year of years) {
-    const { data, method } = entries.get(year);
-    let bytes = data;
-    if (method === 8) {
-      const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-      bytes = await new Response(stream).arrayBuffer();
-    } else if (method !== 0) {
-      throw new Error('The ZIP uses an unsupported compression method.');
-    }
-    const rows = [];
-    for (const line of decoder.decode(bytes).split(/\r?\n/)) {
-      if (!line) continue;
-      const [name, sex, countText, extra] = line.split(',');
-      const count = Number(countText);
-      if (!name || !['M', 'F'].includes(sex) || !Number.isSafeInteger(count) || count < 5 || extra !== undefined) {
-        throw new Error('Invalid SSA record in ' + year + '.');
+    const entries = new Map();
+    let offset = view.getUint32(end + 16, true);
+    const count = view.getUint16(end + 10, true);
+    const decoder = new TextDecoder();
+    for (let i = 0; i < count; i++) {
+      if (view.getUint32(offset, true) !== 0x02014b50) throw new Error('Invalid ZIP directory.');
+      const nameLength = view.getUint16(offset + 28, true);
+      const path = decoder.decode(new Uint8Array(buffer, offset + 46, nameLength));
+      const match = /(?:^|\/)yob(\d{4})\.txt$/i.exec(path);
+      if (match) {
+        const year = Number(match[1]);
+        if (entries.has(year)) throw new Error('The ZIP contains duplicate years.');
+        const local = view.getUint32(offset + 42, true);
+        if (view.getUint32(local, true) !== 0x04034b50) throw new Error('Invalid ZIP entry.');
+        const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+        entries.set(year, {
+          method: view.getUint16(offset + 10, true),
+          data: new Uint8Array(buffer, start, view.getUint32(offset + 20, true)),
+        });
       }
-      const key = name.toLowerCase();
-      if (!ids.has(key)) {
-        ids.set(key, names.length);
-        names.push({ label: name, key });
-      }
-      rows.push(ids.get(key), sex === 'F' ? count : -count);
+      offset += 46 + nameLength + view.getUint16(offset + 30, true) + view.getUint16(offset + 32, true);
     }
-    if (!rows.length) throw new Error('No SSA records found for ' + year + '.');
-    records.set(year, Int32Array.from(rows));
+    if (!entries.size) throw new Error('The ZIP must contain national SSA yobYYYY.txt files.');
+    return entries;
   }
-  return { names, records, years };
-}
 
-function matches(sex, signedCount) {
-  return sex === 'all' || (sex === 'F' ? signedCount > 0 : signedCount < 0);
-}
+  async function loadDatabase(buffer) {
+    const names = [];
+    const ids = new Map();
+    const records = new Map();
+    const entries = zipEntries(buffer);
+    const years = [...entries.keys()].sort((a, b) => a - b);
+    const decoder = new TextDecoder();
+    for (const year of years) {
+      const { data, method } = entries.get(year);
+      let bytes = data;
+      if (method === 8) {
+        const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+        bytes = await new Response(stream).arrayBuffer();
+      } else if (method !== 0) {
+        throw new Error('The ZIP uses an unsupported compression method.');
+      }
+      const rows = [];
+      for (const line of decoder.decode(bytes).split(/\r?\n/)) {
+        if (!line) continue;
+        const [name, sex, countText, extra] = line.split(',');
+        const count = Number(countText);
+        if (!name || !['M', 'F'].includes(sex) || !Number.isSafeInteger(count) || count < 5 || extra !== undefined) {
+          throw new Error('Invalid SSA record in ' + year + '.');
+        }
+        const key = name.toLowerCase();
+        if (!ids.has(key)) {
+          ids.set(key, names.length);
+          names.push({ label: name, key });
+        }
+        rows.push(ids.get(key), sex === 'F' ? count : -count);
+      }
+      if (!rows.length) throw new Error('No SSA records found for ' + year + '.');
+      records.set(year, Int32Array.from(rows));
+    }
+    return { names, records, years };
+  }
 
-function rank(from, to, sex, search) {
-  const { names, records } = database;
-  const key = [from, to, sex].join('/');
-  if (cachedRanking?.key !== key) {
-    const totals = new Float64Array(names.length);
-    for (const [year, rows] of records) {
-      if (year < from || year > to) continue;
+  function matches(sex, signedCount) {
+    return sex === 'all' || (sex === 'F' ? signedCount > 0 : signedCount < 0);
+  }
+
+  function rank(from, to, sex, search) {
+    const { names, records } = database;
+    const key = [from, to, sex].join('/');
+    if (cachedRanking?.key !== key) {
+      const totals = new Float64Array(names.length);
+      for (const [year, rows] of records) {
+        if (year < from || year > to) continue;
+        for (let i = 0; i < rows.length; i += 2) {
+          const count = rows[i + 1];
+          if (matches(sex, count)) totals[rows[i]] += Math.abs(count);
+        }
+      }
+      const ranking = [];
+      for (let id = 0; id < totals.length; id++) {
+        if (totals[id]) ranking.push({ id, name: names[id].label, count: totals[id] });
+      }
+      ranking.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+      cachedRanking = { key, ranking };
+    }
+    return search
+      ? cachedRanking.ranking.filter(({ id }) => names[id].key.includes(search))
+      : cachedRanking.ranking;
+  }
+
+  function series(id, sex) {
+    return database.years.map(year => {
+      const rows = database.records.get(year);
+      let total = 0;
       for (let i = 0; i < rows.length; i += 2) {
         const count = rows[i + 1];
-        if (matches(sex, count)) totals[rows[i]] += Math.abs(count);
+        if (rows[i] === id && matches(sex, count)) total += Math.abs(count);
       }
-    }
-    const ranking = [];
-    for (let id = 0; id < totals.length; id++) {
-      if (totals[id]) ranking.push({ id, name: names[id].label, count: totals[id] });
-    }
-    ranking.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
-    cachedRanking = { key, ranking };
+      return [year, total || null];
+    });
   }
-  return search
-    ? cachedRanking.ranking.filter(({ id }) => names[id].key.includes(search))
-    : cachedRanking.ranking;
+
+  self.onmessage = async ({ data: input }) => {
+    const { type, request } = input;
+    try {
+      if (type === 'load') {
+        let buffer;
+        if (input.file) {
+          buffer = await input.file.arrayBuffer();
+        } else {
+          if (!input.archive) importScripts('names-data.js');
+          const bytes = atob(input.archive ?? globalThis.ssaArchiveBase64);
+          delete globalThis.ssaArchiveBase64;
+          const archive = new Uint8Array(bytes.length);
+          for (let i = 0; i < bytes.length; i++) archive[i] = bytes.charCodeAt(i);
+          buffer = archive.buffer;
+        }
+        database = await loadDatabase(buffer);
+        cachedRanking = undefined;
+        self.postMessage({ type, years: database.years });
+      } else if (type === 'rank') {
+        self.postMessage({ type, request, rows: rank(input.from, input.to, input.sex, input.search) });
+      } else if (type === 'series') {
+        self.postMessage({ type, request, points: series(input.id, input.sex) });
+      }
+    } catch (error) {
+      self.postMessage({ type: 'error', operation: type, request, message: error.message });
+    }
+  };
 }
 
-function series(id, sex) {
-  return database.years.map(year => {
-    const rows = database.records.get(year);
-    let total = 0;
-    for (let i = 0; i < rows.length; i += 2) {
-      const count = rows[i + 1];
-      if (rows[i] === id && matches(sex, count)) total += Math.abs(count);
-    }
-    return [year, total || null];
-  });
-}
-
-self.onmessage = async ({ data: input }) => {
-  const { type, request } = input;
-  try {
-    if (type === 'load') {
-      let buffer;
-      if (input.file) {
-        buffer = await input.file.arrayBuffer();
-      } else {
-        const response = await fetch('names.zip');
-        if (!response.ok) throw new Error('The bundled data could not be loaded.');
-        buffer = await response.arrayBuffer();
-      }
-      database = await loadDatabase(buffer);
-      cachedRanking = undefined;
-      self.postMessage({ type, years: database.years });
-    } else if (type === 'rank') {
-      self.postMessage({ type, request, rows: rank(input.from, input.to, input.sex, input.search) });
-    } else if (type === 'series') {
-      self.postMessage({ type, request, points: series(input.id, input.sex) });
-    }
-  } catch (error) {
-    self.postMessage({ type: 'error', operation: type, request, message: error.message });
-  }
-};
+if (typeof document === 'undefined') startNameWorker();

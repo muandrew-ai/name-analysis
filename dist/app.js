@@ -3,7 +3,8 @@
 const byId = id => document.getElementById(id);
 const format = new Intl.NumberFormat();
 const short = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
-const worker = new Worker('worker.js');
+const localFile = location.protocol === 'file:';
+const worker = createWorker();
 const pageSize = 10;
 let years = [];
 let ranking = [];
@@ -17,6 +18,36 @@ let seriesRequest = 0;
 let searchTimer;
 let scrollFrame;
 const list = byId('list');
+
+function createWorker() {
+  if (!localFile) return new Worker('worker.js');
+  const source = new Blob(['(' + startNameWorker.toString() + ')();'], { type: 'text/javascript' });
+  const url = URL.createObjectURL(source);
+  try {
+    return new Worker(url);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function loadLocalArchive() {
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'names-data.js';
+    script.onload = () => {
+      const archive = globalThis.ssaArchiveBase64;
+      delete globalThis.ssaArchiveBase64;
+      script.remove();
+      if (archive) resolve(archive);
+      else reject(new Error('The bundled data is missing.'));
+    };
+    script.onerror = () => {
+      script.remove();
+      reject(new Error('Keep names-data.js beside index.html, or load an SSA ZIP.'));
+    };
+    document.head.append(script);
+  });
+}
 
 function setStatus(message) {
   byId('status').textContent = message;
@@ -240,7 +271,7 @@ worker.onmessage = ({ data }) => {
 worker.onerror = () => {
   byId('results').setAttribute('aria-busy', 'false');
   byId('upload').disabled = false;
-  setStatus('The data worker could not start. Open the site through a local or hosted web server.');
+  setStatus('The data worker could not start. Try reloading the page in a current browser.');
 };
 
 byId('search').addEventListener('input', () => {
@@ -292,12 +323,18 @@ byId('upload').addEventListener('change', event => {
   startLoad(file);
 });
 
-function startLoad(file) {
+async function startLoad(file) {
   clearTimeout(searchTimer);
   rankRequest++;
   byId('filters').disabled = true;
   byId('upload').disabled = true;
   setStatus(file ? 'Reading the selected ZIP…' : 'Loading SSA name data…');
-  worker.postMessage({ type: 'load', file });
+  try {
+    const archive = localFile && !file ? await loadLocalArchive() : undefined;
+    worker.postMessage({ type: 'load', file, archive });
+  } catch (error) {
+    byId('upload').disabled = false;
+    setStatus(error.message);
+  }
 }
 startLoad();

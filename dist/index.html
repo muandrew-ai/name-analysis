@@ -44,10 +44,12 @@
       <ul id="picked-list" aria-label="Selected names" hidden></ul>
     </section>
     <section class="card detail" aria-labelledby="detail-title">
-      <div class="card-head"><div><p class="eyebrow">NAME TREND</p><h2 id="detail-title">Select a name</h2><p id="detail-sub"></p></div><label class="view"><span class="sr-only">Chart years</span><select id="history"><option value="range">Selected years</option><option value="all">Full history</option></select></label></div>
-      <div id="trend" hidden><div class="metrics"><div><span id="total">—</span><p>Occurrences in selected years</p></div><div><span id="peak">—</span><p>Peak year in chart</p></div></div>
+      <div class="card-head"><div><h2 id="detail-title">Name trends</h2><p id="detail-sub"></p></div><label class="view"><span class="sr-only">Chart years</span><select id="history"><option value="range">Selected years</option><option value="all">Full history</option></select></label></div>
+      <p id="chart-status" role="status" hidden></p>
+      <div id="trend" hidden><div class="metrics" id="metrics"><div><span id="total">—</span><p>Occurrences in selected years</p></div><div><span id="peak">—</span><p>Peak year in chart</p></div></div>
       <figure><figcaption>Reported occurrences by year</figcaption><div id="plot"><svg id="chart" viewBox="0 0 550 276" role="img"></svg></div>
-      <label class="year-inspector"><span id="point" aria-live="polite"></span><span class="sr-only">Inspect chart year</span><input id="inspect" type="range" step="1"></label></figure></div>
+      <label class="year-inspector"><span id="point" aria-hidden="true"></span><span class="sr-only">Inspect chart year</span><input id="inspect" type="range" step="1"></label>
+      <ul id="point-values" aria-label="Occurrences for the chart year"></ul></figure></div>
       <p class="detail-note">Counts combine matching spellings when all genders are selected. SSA omits counts under five, so totals reflect published records.</p>
     </section>
     </div>

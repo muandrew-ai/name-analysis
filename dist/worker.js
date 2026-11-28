@@ -105,16 +105,17 @@ function startNameWorker() {
       : cachedRanking.ranking;
   }
 
-  function series(id, sex) {
-    return database.years.map(year => {
+  function series(ids, sex) {
+    const result = new Map(ids.map(id => [id, new Float64Array(database.years.length)]));
+    for (const [index, year] of database.years.entries()) {
       const rows = database.records.get(year);
-      let total = 0;
       for (let i = 0; i < rows.length; i += 2) {
+        const counts = result.get(rows[i]);
         const count = rows[i + 1];
-        if (rows[i] === id && matches(sex, count)) total += Math.abs(count);
+        if (counts && matches(sex, count)) counts[index] += Math.abs(count);
       }
-      return [year, total || null];
-    });
+    }
+    return [...result];
   }
 
   self.onmessage = async ({ data: input }) => {
@@ -127,7 +128,7 @@ function startNameWorker() {
       } else if (type === 'rank') {
         self.postMessage({ type, request, rows: rank(input.from, input.to, input.sex, input.search) });
       } else if (type === 'series') {
-        self.postMessage({ type, request, points: series(input.id, input.sex) });
+        self.postMessage({ type, request, series: series(input.ids, input.sex) });
       }
     } catch (error) {
       self.postMessage({ type: 'error', operation: type, request, message: error.message });

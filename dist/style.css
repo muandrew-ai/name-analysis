@@ -20,8 +20,16 @@
 .picked .card-head{min-height:0}
 .picked ul{margin:0;padding:0 21px 15px;list-style:none;max-height:270px;overflow:auto}
 .picked li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:4px 0}
-.picked-name{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.picked-name[aria-current]{background:var(--soft);border-color:#84ac97;color:#004c39}
+.picked-name{display:flex;align-items:center;gap:8px;min-height:36px;min-width:0;cursor:pointer}
+.picked-name input{width:17px;height:17px;flex:none;margin:0;accent-color:var(--green)}
+.picked-name span:last-child{overflow-wrap:anywhere}
+.picked-name:has(input:not(:checked)){color:var(--muted)}
+.series-swatch{display:inline-block;width:13px;height:13px;border-radius:3px;flex:none}
+#chart-status{margin:0 21px 16px;color:var(--muted);font-size:.875rem}
+#point-values{display:grid;gap:4px;margin:8px 0 0;padding:0;list-style:none;max-height:195px;overflow:auto}
+#point-values li{display:grid;grid-template-columns:13px minmax(0,1fr) auto;align-items:center;gap:8px;font-size:.875rem}
+#point-values li span:nth-child(2){overflow-wrap:anywhere}
+#point-values li span:last-child{font-variant-numeric:tabular-nums;color:var(--muted)}
 .remove-name{height:36px}
 .settings-group{max-width:560px;padding:21px;min-height:180px}
 .settings-group h2{font:normal 1.6rem/1.2 var(--serif);margin-bottom:14px}

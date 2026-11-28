@@ -8,13 +8,15 @@ const worker = createWorker();
 const pageSizeControl = byId('page-size');
 const pageSizeKey = 'name-atlas.page-size';
 const picked = new Map();
+const lineColors = ['#007457', '#3759b7', '#b03260', '#a45100', '#6843a4',
+  '#007094', '#ae3724', '#536d10', '#8a367e', '#346270'];
+let nextColor = 0;
 let pageSize = readPageSize();
 let selectFirstResult = true;
 let years = [];
 let ranking = [];
-let selection;
 let yearSeries = [];
-let chartPoints = [];
+let chartYears = [];
 let chartGeometry;
 let page = 0;
 let rankRequest = 0;
@@ -78,7 +80,7 @@ function defaultFilters() {
   byId('sex').value = 'all';
   byId('search').value = '';
   refreshRanking();
-  selectName(selection);
+  refreshChart();
 }
 
 function rankButton(entry, index) {
@@ -147,63 +149,82 @@ function renderList() {
   byId('next').disabled = page + 1 === pages;
 }
 
+function colorSwatch(color) {
+  const swatch = document.createElement('span');
+  swatch.className = 'series-swatch';
+  swatch.style.backgroundColor = color;
+  swatch.setAttribute('aria-hidden', 'true');
+  return swatch;
+}
+
+function addName(entry) {
+  const index = nextColor++;
+  const color = lineColors[index] ?? 'hsl(' + ((index * 137.508) % 360).toFixed(4) + ' 70% 35%)';
+  picked.set(entry.id, { name: entry.name, color, enabled: true });
+}
+
 function renderPicked() {
   const selectedList = byId('picked-list');
   const focused = selectedList.contains(document.activeElement) ? document.activeElement : null;
   const rows = document.createDocumentFragment();
-  for (const entry of picked.values()) {
+  for (const [id, entry] of picked) {
     const row = document.createElement('li');
-    const show = document.createElement('button');
-    show.type = 'button';
-    show.className = 'picked-name';
-    show.textContent = entry.name;
-    show.dataset.show = entry.id;
-    if (entry.id === selection?.id) show.setAttribute('aria-current', 'true');
+    const label = document.createElement('label');
+    label.className = 'picked-name';
+    const toggle = document.createElement('input');
+    toggle.type = 'checkbox';
+    toggle.checked = entry.enabled;
+    toggle.dataset.enable = id;
+    toggle.setAttribute('aria-label', 'Show ' + entry.name + ' on chart');
+    const name = document.createElement('span');
+    name.textContent = entry.name;
+    label.append(toggle, colorSwatch(entry.color), name);
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'remove-name';
     remove.textContent = 'Remove';
     remove.setAttribute('aria-label', 'Remove ' + entry.name);
-    remove.dataset.remove = entry.id;
-    row.append(show, remove);
+    remove.dataset.remove = id;
+    row.append(label, remove);
     rows.append(row);
   }
   selectedList.replaceChildren(rows);
   selectedList.hidden = picked.size === 0;
   byId('picked-summary').textContent = picked.size
-    ? 'Select a name here to view its trend.'
+    ? 'Check the names you want to show on the chart.'
     : 'Choose names from the rankings to see their trends.';
   if (focused) {
-    const selector = focused.dataset.show === undefined
+    const selector = focused.dataset.enable === undefined
       ? '[data-remove="' + focused.dataset.remove + '"]'
-      : '[data-show="' + focused.dataset.show + '"]';
+      : '[data-enable="' + focused.dataset.enable + '"]';
     const nextFocus = selectedList.querySelector(selector) ??
-      selectedList.querySelector('[aria-current]') ?? list.querySelector('.row') ?? byId('search');
+      selectedList.querySelector('input') ?? list.querySelector('.row') ?? byId('search');
     nextFocus.focus({ preventScroll: true });
   }
 }
 
 function togglePicked(entry) {
-  if (picked.has(entry.id)) {
-    picked.delete(entry.id);
-    if (entry.id === selection?.id) selectName([...picked.values()].at(-1));
-  } else {
-    picked.set(entry.id, entry);
-    selectName(entry);
-  }
+  if (picked.has(entry.id)) picked.delete(entry.id);
+  else addName(entry);
   renderPicked();
   renderList();
+  refreshChart();
 }
 
-function selectName(entry) {
-  selection = entry;
+function refreshChart() {
+  const ids = [...picked].filter(([, entry]) => entry.enabled).map(([id]) => id);
+  const request = ++seriesRequest;
   yearSeries = [];
-  byId('detail-title').textContent = entry?.name ?? 'Select a name';
-  byId('detail-sub').textContent = entry ? byId('sex').selectedOptions[0].textContent : '';
-  byId('history').disabled = !entry;
+  chartYears = [];
+  byId('detail-title').textContent = ids.length === 1 ? picked.get(ids[0]).name : 'Name trends';
+  byId('detail-sub').textContent = ids.length ? byId('sex').selectedOptions[0].textContent : '';
+  byId('history').disabled = !ids.length;
   byId('trend').hidden = true;
-  if (entry) worker.postMessage({ type: 'series', request: ++seriesRequest, id: entry.id, sex: byId('sex').value });
-  else seriesRequest++;
+  byId('chart-status').hidden = false;
+  byId('chart-status').textContent = ids.length
+    ? 'Loading trends…'
+    : picked.size ? 'Enable a selected name to show it on the chart.' : 'Choose names from the rankings to see their trends.';
+  if (ids.length) worker.postMessage({ type: 'series', request, ids, sex: byId('sex').value });
 }
 
 function svgElement(tag, attributes, content) {
@@ -214,46 +235,81 @@ function svgElement(tag, attributes, content) {
 }
 
 function inspectYear(index) {
-  const point = chartPoints[index];
-  if (!point) return;
-  const [year, count] = point;
-  const { x, y, marker, guide } = chartGeometry;
-  byId('inspect').value = index;
-  byId('inspect').setAttribute('aria-valuetext', year + ', ' + (count === null ? 'no published count' : format.format(count)));
-  byId('point').textContent = year + ' · ' + (count === null ? 'No published count' : format.format(count) + ' occurrences');
+  const year = chartYears[index];
+  if (year === undefined || chartGeometry.inspectedIndex === index) return;
+  chartGeometry.inspectedIndex = index;
+  const { x, y, guide, lines } = chartGeometry;
+  const inspect = byId('inspect');
+  inspect.value = index;
+  byId('point').textContent = year;
   guide.setAttribute('x1', x(year));
   guide.setAttribute('x2', x(year));
-  marker.style.display = count === null ? 'none' : '';
-  if (count !== null) {
-    marker.setAttribute('cx', x(year));
-    marker.setAttribute('cy', y(count));
+
+  const values = document.createDocumentFragment();
+  const descriptions = [String(year)];
+  for (const { entry, counts, marker } of lines) {
+    const count = counts[index];
+    marker.style.display = count ? '' : 'none';
+    if (count) {
+      marker.setAttribute('cx', x(year));
+      marker.setAttribute('cy', y(count));
+    }
+    const value = document.createElement('li');
+    const name = document.createElement('span');
+    name.textContent = entry.name;
+    const label = document.createElement('span');
+    label.textContent = count ? format.format(count) : 'No published count';
+    descriptions.push(entry.name + ' ' + label.textContent.toLowerCase());
+    value.append(colorSwatch(entry.color), name, label);
+    values.append(value);
   }
+  byId('point-values').replaceChildren(values);
+  inspect.setAttribute('aria-valuetext', descriptions.join(', '));
 }
 
 function renderChart() {
-  if (!selection || !yearSeries.length) return;
+  if (!yearSeries.length) return;
   const from = Number(byId('from').value);
   const to = Number(byId('to').value);
   const full = byId('history').value === 'all';
   const start = full ? years[0] : from;
   const end = full ? years.at(-1) : to;
-  const byYear = new Map(yearSeries);
-  chartPoints = Array.from({ length: end - start + 1 }, (_, i) => [start + i, byYear.get(start + i) ?? null]);
-  const peak = chartPoints.reduce((best, point) => point[1] > best[1] ? point : best, [null, 0]);
-  const total = yearSeries.reduce((sum, [year, count]) =>
-    year >= from && year <= to ? sum + (count ?? 0) : sum, 0);
-  byId('total').textContent = format.format(total);
-  byId('peak').textContent = peak[0] ?? '—';
+  chartYears = Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  const lines = yearSeries.map(([id, series]) => {
+    const byYear = new Map(years.map((year, index) => [year, series[index]]));
+    return { entry: picked.get(id), byYear, counts: chartYears.map(year => byYear.get(year) ?? 0) };
+  });
+  let peakYear = end;
+  let peak = 0;
+  for (const { counts } of lines) {
+    for (const [index, count] of counts.entries()) {
+      if (count > peak) {
+        peak = count;
+        peakYear = chartYears[index];
+      }
+    }
+  }
+  byId('metrics').hidden = lines.length !== 1;
+  if (lines.length === 1) {
+    let total = 0;
+    for (const [year, count] of lines[0].byYear) {
+      if (year >= from && year <= to) total += count;
+    }
+    byId('total').textContent = format.format(total);
+    byId('peak').textContent = peak ? peakYear : '—';
+  }
+  byId('chart-status').hidden = true;
   byId('trend').hidden = false;
+
   const chart = byId('chart');
   chart.replaceChildren();
-  chart.setAttribute('aria-label', selection.name + ' reported occurrences by year, ' + start + ' to ' + end);
+  chart.setAttribute('aria-label', 'Reported occurrences from ' + start + ' to ' + end + ' for ' +
+    lines.map(({ entry }) => entry.name).join(', '));
   const x = year => end === start ? 290 : 44 + (year - start) / (end - start) * 483;
-  const max = peak[1] || 4;
+  const max = peak || 4;
   const unit = 10 ** Math.floor(Math.log10(max / 4));
   const step = Math.ceil(max / (4 * unit)) * unit;
-  const ceiling = 4 * step;
-  const y = count => 235 - 210 * count / ceiling;
+  const y = count => 235 - 210 * count / (4 * step);
   chart.append(svgElement('title', {}, chart.getAttribute('aria-label')));
 
   for (let i = 0; i <= 4; i++) {
@@ -267,32 +323,38 @@ function renderChart() {
     chart.append(svgElement('text', { x: x(year), y: 260, 'text-anchor': 'middle' }, year));
   }
 
-  let path = '';
-  let connected = false;
-  for (const [year, count] of chartPoints) {
-    if (count === null) {
-      connected = false;
-      continue;
-    }
-    path += (connected ? 'L' : 'M') + x(year) + ',' + y(count);
-    connected = true;
-  }
-  chart.append(svgElement('path', { d: path, fill: 'none', stroke: '#007457', 'stroke-width': 3, 'stroke-linejoin': 'round' }));
-  for (const [i, [year, count]] of chartPoints.entries()) {
-    if (count === null) continue;
-    const isolated = chartPoints[i - 1]?.[1] == null && chartPoints[i + 1]?.[1] == null;
-    if (isolated || chartPoints.length <= 15) {
-      chart.append(svgElement('circle', { cx: x(year), cy: y(count), r: 3.2, fill: '#007457' }));
-    }
-  }
   const guide = svgElement('line', { y1: 25, y2: 235, stroke: '#7a9d8e', 'stroke-dasharray': '4 4' });
-  const marker = svgElement('circle', { r: 5, fill: '#007457', stroke: 'white', 'stroke-width': 2 });
-  chart.append(guide, marker);
-  chartGeometry = { x, y, guide, marker };
+  chart.append(guide);
+  for (const [index, line] of lines.entries()) {
+    drawSeries(chart, line, index, x, y);
+  }
+  for (const line of lines) {
+    line.marker = svgElement('circle', { r: 5, fill: line.entry.color, stroke: 'white', 'stroke-width': 2 });
+    chart.append(line.marker);
+  }
+  chartGeometry = { x, y, guide, lines };
   byId('inspect').min = 0;
-  byId('inspect').max = chartPoints.length - 1;
-  byId('inspect').disabled = chartPoints.length === 1;
-  inspectYear((peak[0] ?? end) - start);
+  byId('inspect').max = chartYears.length - 1;
+  byId('inspect').disabled = chartYears.length === 1;
+  inspectYear(peakYear - start);
+}
+
+function drawSeries(chart, { entry, counts }, index, x, y) {
+  let path = '';
+  const group = svgElement('g', { 'data-series': entry.name });
+  for (const [i, count] of counts.entries()) {
+    if (!count) continue;
+    const cx = x(chartYears[i]);
+    const cy = y(count);
+    path += (counts[i - 1] ? 'L' : 'M') + cx + ',' + cy;
+    if ((!counts[i - 1] && !counts[i + 1]) || counts.length <= 15) {
+      group.append(svgElement('circle', { cx, cy, r: 3.2, fill: entry.color }));
+    }
+  }
+  const line = svgElement('path', { d: path, fill: 'none', stroke: entry.color, 'stroke-width': 3, 'stroke-linejoin': 'round' });
+  if (index > 0) line.setAttribute('stroke-dasharray', index % 2 ? '8 5' : '3 4');
+  group.prepend(line);
+  chart.append(group);
 }
 
 worker.onmessage = ({ data }) => {
@@ -305,8 +367,8 @@ worker.onmessage = ({ data }) => {
     byId('import-title').textContent = 'Load a different SSA data file';
     byId('loaded-file').textContent = pendingFileName;
     picked.clear();
+    nextColor = 0;
     selectFirstResult = true;
-    selectName(undefined);
     renderPicked();
     byId('coverage').textContent = 'U.S. Social Security Administration · ' + years[0] + '–' + years.at(-1);
     setStatus('');
@@ -316,9 +378,9 @@ worker.onmessage = ({ data }) => {
     page = 0;
     list.scrollTop = 0;
     if (selectFirstResult && ranking.length) {
-      picked.set(ranking[0].id, ranking[0]);
+      addName(ranking[0]);
       selectFirstResult = false;
-      selectName(ranking[0]);
+      refreshChart();
       renderPicked();
     }
     byId('summary').textContent = format.format(ranking.length) + ' names · ' + byId('from').value + '–' + byId('to').value;
@@ -326,7 +388,7 @@ worker.onmessage = ({ data }) => {
     byId('results').setAttribute('aria-busy', 'false');
     renderList();
   } else if (data.type === 'series' && data.request === seriesRequest) {
-    yearSeries = data.points;
+    yearSeries = data.series;
     renderChart();
   } else if (data.type === 'error' && (data.operation === 'load' ||
     (data.operation === 'rank' && data.request === rankRequest) ||
@@ -353,33 +415,37 @@ for (const id of ['from', 'to', 'sex']) {
       byId(id === 'from' ? 'to' : 'from').value = byId(id).value;
     }
     refreshRanking();
-    selectName(selection);
+    refreshChart();
   });
 }
 byId('reset').addEventListener('click', defaultFilters);
 byId('history').addEventListener('change', renderChart);
 byId('inspect').addEventListener('input', event => inspectYear(Number(event.target.value)));
 byId('chart').addEventListener('pointermove', event => {
-  if (!chartPoints.length) return;
+  if (!chartYears.length) return;
   const rect = byId('chart').getBoundingClientRect();
   const position = (event.clientX - rect.left) / rect.width * 550;
-  const index = Math.round((position - 44) / 483 * (chartPoints.length - 1));
-  inspectYear(Math.max(0, Math.min(index, chartPoints.length - 1)));
+  const index = Math.round((position - 44) / 483 * (chartYears.length - 1));
+  inspectYear(Math.max(0, Math.min(index, chartYears.length - 1)));
 });
 list.addEventListener('click', event => {
   const row = event.target.closest('[data-index]');
   if (!row) return;
   togglePicked(ranking[Number(row.dataset.index)]);
 });
+byId('picked-list').addEventListener('change', event => {
+  const toggle = event.target;
+  if (toggle.dataset.enable === undefined) return;
+  picked.get(Number(toggle.dataset.enable)).enabled = toggle.checked;
+  refreshChart();
+});
 byId('picked-list').addEventListener('click', event => {
-  const button = event.target.closest('button');
-  if (!button) return;
-  if (button.dataset.remove !== undefined) {
-    togglePicked(picked.get(Number(button.dataset.remove)));
-  } else {
-    selectName(picked.get(Number(button.dataset.show)));
-    renderPicked();
-  }
+  const remove = event.target.closest('[data-remove]');
+  if (!remove) return;
+  picked.delete(Number(remove.dataset.remove));
+  renderPicked();
+  renderList();
+  refreshChart();
 });
 list.addEventListener('scroll', () => {
   if (byId('view').value !== 'scroll') return;

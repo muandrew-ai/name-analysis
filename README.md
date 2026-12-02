@@ -24,3 +24,7 @@ To make an archive available on the server, run `python3 scripts/catalog-data.py
 `dist/data/` is Git-ignored. To publish with datasets, populate it during deployment preparation and deploy the complete `dist/` directory, including the generated catalog and ZIPs.
 
 SSA suppresses counts below five for each year, name, and sex. Chart gaps mark years without a published count for the current selection.
+
+## Feedback
+
+To report a problem or request a feature, go to [GitHub Issues](https://github.com/muandrew-ai/name-analysis/issues) and select **New issue**.
